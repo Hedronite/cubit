@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"time"
 
 	"github.com/Hedronite/cubit/internal/collect"
@@ -11,16 +13,47 @@ import (
 	"github.com/Hedronite/cubit/internal/version"
 )
 
-// openTextfile prepares --textfile-dir. A problem is an exit code of the
-// caller's choosing: 4 for scan (nothing is scanned), 5 for serve (the
-// listener never opens). The message names the operator's own directory, and a
-// refused place by its class only.
+// openTextfile prepares --textfile-dir. No directory means no writer. A
+// problem is an exit code of the caller's choosing: 4 for scan (nothing is
+// scanned), 5 for serve (the listener never opens). The message names the
+// operator's own directory, and a refused place by its class only.
 func openTextfile(dir string, spec scan.Spec, code int) (*textfile.Writer, error) {
+	if dir == "" {
+		return nil, nil
+	}
 	w, err := textfile.Open(dir, home(), spec.Refuse)
 	if err != nil {
 		return nil, &exitError{code, preflightMessage(dir, err)}
 	}
 	return w, nil
+}
+
+// closeTextfile closes a writer that may be nil.
+func closeTextfile(w *textfile.Writer) {
+	if w != nil {
+		_ = w.Close()
+	}
+}
+
+// textfileWarnings prints the directory warnings on stderr, as scan does.
+func textfileWarnings(stderr io.Writer, dir string, w *textfile.Writer) {
+	if w == nil {
+		return
+	}
+	for _, warning := range w.Warnings {
+		fmt.Fprintf(stderr, "cubit: warning: --textfile-dir %s: %s\n", dir, warning)
+	}
+}
+
+// logTextfileWarnings logs the directory warnings, as serve does.
+func logTextfileWarnings(log *slog.Logger, w *textfile.Writer) {
+	if w == nil {
+		return
+	}
+	for _, warning := range w.Warnings {
+		log.Warn("the textfile directory is open to more writers than it should be", "detail", warning,
+			"hint", "restrict the directory to the user running cubit and the user reading it")
+	}
 }
 
 func preflightMessage(dir string, err error) string {

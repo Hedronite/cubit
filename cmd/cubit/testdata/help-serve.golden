@@ -9,6 +9,11 @@ serving; it never touches the scanner. Scans run on an interval
 With --textfile-dir DIR, the same bytes /metrics serves are also
 written to cubit.prom in DIR after every scan.
 
+With --push URL --token-file FILE, the same document is POSTed to
+Vigil's testimony route after every scan. A failed push is logged and
+scanning continues; the token rules, the URL rules and the one attempt
+are the same as for scan.
+
 The metrics endpoint is unauthenticated. The bind address must be a
 loopback address; anything wider requires --unsafe-listen, which logs
 one warning with the bound address.
@@ -20,7 +25,9 @@ Flags:
   -h, --help               help for serve
       --listen ADDR        listen on ADDR (default "127.0.0.1:9101")
       --log-level LEVEL    log LEVEL: debug, info, warn or error (default "info")
+      --push URL           POST each document to URL (Vigil testimony route) after every scan
       --textfile-dir DIR   rewrite cubit.prom in DIR after every scan (node_exporter textfile format)
+      --token-file FILE    read the Vigil token from FILE, mode 0600 or tighter
       --unsafe-listen      allow a non-loopback bind (the metrics endpoint is unauthenticated)
 
 Global Flags:

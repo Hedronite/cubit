@@ -44,6 +44,11 @@ Human table by default; --json prints cubit.scan/v0 alone on stdout.
 With --textfile-dir DIR, also write cubit.prom (node_exporter
 textfile format) after the scan. The directory must already exist
 and sit outside the refuse list; Cubit never creates it.
+With --push URL --token-file FILE, also send the bytes --json prints to
+Vigil's POST /v0/testimony/cubit, after every other output is written.
+The token comes only from FILE, which must be mode 0600 or tighter. The
+URL must be http or https with no user information, query or fragment;
+one attempt is made and a redirect is never followed.
 The document says how long it stands (valid_for, --valid-for, whole
 seconds) and carries the config's declaration, or null.
 
@@ -53,7 +58,9 @@ Usage:
 Flags:
   -h, --help                help for scan
       --json                print cubit.scan/v0 instead of the human table
+      --push URL            POST the document to URL (Vigil testimony route) after the scan
       --textfile-dir DIR    write cubit.prom into DIR after the scan (node_exporter textfile format)
+      --token-file FILE     read the Vigil token from FILE, mode 0600 or tighter
       --valid-for SECONDS   whole SECONDS the document stands for (valid_for), at least 1 (default 1800)
 
 Global Flags:
@@ -87,6 +94,8 @@ error:   example-shared-target failed: root_missing; fix: check that the path of
 
 A partial scan's sizes are lower bounds. A failed root keeps its last-good values in `/metrics`; a one-shot `scan` has none, so it prints `-`.
 
+With `--push URL --token-file FILE`, the same bytes `--json` prints are POSTed to Vigil's testimony route after the table or document and after any `--textfile-dir` write. The token comes from a regular file of mode `0600` or tighter, never from argv or the environment. The URL is `http` or `https` with no user information, query or fragment; plain `http` belongs only on an encrypted link. One attempt is made with a 10 s deadline, a redirect is never followed, and at most 64 KiB of the answer is read. A 202 carrying a `vigil.receipt/v0` is success; anything else, including a 409 `stale_testimony`, fails the push. A failed push exits 8 after the document is printed. See [vigil.md](vigil.md) for the block and the answers.
+
 ## `cubit serve`
 
 ```
@@ -101,6 +110,11 @@ serving; it never touches the scanner. Scans run on an interval
 With --textfile-dir DIR, the same bytes /metrics serves are also
 written to cubit.prom in DIR after every scan.
 
+With --push URL --token-file FILE, the same document is POSTed to
+Vigil's testimony route after every scan. A failed push is logged and
+scanning continues; the token rules, the URL rules and the one attempt
+are the same as for scan.
+
 The metrics endpoint is unauthenticated. The bind address must be a
 loopback address; anything wider requires --unsafe-listen, which logs
 one warning with the bound address.
@@ -112,7 +126,9 @@ Flags:
   -h, --help               help for serve
       --listen ADDR        listen on ADDR (default "127.0.0.1:9101")
       --log-level LEVEL    log LEVEL: debug, info, warn or error (default "info")
+      --push URL           POST each document to URL (Vigil testimony route) after every scan
       --textfile-dir DIR   rewrite cubit.prom in DIR after every scan (node_exporter textfile format)
+      --token-file FILE    read the Vigil token from FILE, mode 0600 or tighter
       --unsafe-listen      allow a non-loopback bind (the metrics endpoint is unauthenticated)
 
 Global Flags:
@@ -232,9 +248,10 @@ Only "0–2 means a scan ran, 3+ means it could not" is the public contract. Cod
 | 2 | nothing usable — a scan ran but every root failed |
 | 3 | usage — bad flag or arguments |
 | 4 | invalid config: `validate` findings, an unreadable or refused config, and (for `scan`) a `--textfile-dir` preflight failure (a missing, refused, world-writable or locked directory, or a `cubit.prom` that is not ours); nothing was scanned |
-| 5 | `serve` refused to start: a non-loopback bind without `--unsafe-listen`, a listen that failed, or a `--textfile-dir` preflight failure |
+| 5 | `serve` refused to start: a non-loopback bind without `--unsafe-listen`, a listen that failed, or a `--textfile-dir` or `--push` preflight failure (a bad URL, or a token file looser than 0600) |
 | 6 | internal error: `main` recovered a panic; a crash never reads as a scan result |
 | 7 | `scan --textfile-dir` could not write `cubit.prom` after the scan; the document is still printed on stdout and the failure is one line on stderr |
+| 8 | `scan --push` could not deliver the document to Vigil after every other output was written; the document is still printed on stdout and the failure is one line on stderr that names the status and Vigil's code |
 | 130 | `scan` interrupted by SIGINT: nothing on stdout, stderr says `interrupted` |
 | 143 | `scan` interrupted by SIGTERM: the same |
 
@@ -252,4 +269,3 @@ cubit: --listen :9101 has no host and would bind every interface; pass --unsafe-
 cubit: unknown flag: --frob
 Run 'cubit --help' for usage.
 ```
-

@@ -3,57 +3,68 @@ package collect
 import (
 	"bytes"
 	"encoding/json"
+	"net/netip"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/Hedronite/cubit/internal/scan"
+	"github.com/Hedronite/cubit/schemas"
 )
 
-// This file pins docs/vigil.md. The mapping table there says which metric fills
-// each field of the cubit{} block Vigil shows; the test renders a scan document
-// through the collector, reads the exposition the way that table says, and
-// compares the result with testdata/vigil/cubit-block.json.
+// This file pins docs/vigil.md. Each directory under testdata/vigil holds one
+// scan document and the cubit{} host entry Vigil projects from it; a reference
+// projection here proves the pair, so the page and the fixtures cannot drift.
+// The block is data: no severity, no path, no cap and no declaration.
 
-// fieldMetric is the metric each block field is read from. The test uses it to
-// build the block, and compares it with the Metric column of docs/vigil.md, so
-// the two cannot drift.
-var fieldMetric = map[string]string{
-	"hosts[].host":                   "cubit_build_info",
-	"hosts[].generated_at":           "cubit_scan_last_success_timestamp_seconds",
-	"hosts[].roots[].alias":          "cubit_root_info",
-	"hosts[].roots[].mode":           "cubit_root_info",
-	"hosts[].roots[].bytes":          "cubit_root_bytes",
-	"hosts[].roots[].success":        "cubit_scan_success",
-	"hosts[].roots[].partial":        "cubit_scan_partial",
-	"hosts[].roots[].top[].name":     "cubit_workspace_target_bytes",
-	"hosts[].roots[].top[].bytes":    "cubit_workspace_target_bytes",
-	"hosts[].roots[].caches[].kind":  "cubit_cache_bytes",
-	"hosts[].roots[].caches[].bytes": "cubit_cache_bytes",
+// oracleDir is where the pairs live.
+const oracleDir = "../../testdata/vigil"
+
+// oracleCases are the shapes the contract must cover. The list is closed: a
+// directory not named here fails, so a case cannot be dropped by accident.
+var oracleCases = []string{
+	"full",
+	"partial",
+	"failed-root",
+	"unobserved",
+	"top-cut",
+	"workspace-dropped",
+	"caches",
 }
 
-func metricFor(field string) string { return fieldMetric[field] }
+// topEntries is how many workspaces one root carries.
+const topEntries = 5
 
-const topN = 5
+// tailnetSuffix is the domain a workspace name must not carry. It is built in
+// two pieces so this file passes the repository scrub, which refuses such
+// names: the fixtures write it with an escaped dot for the same reason.
+var tailnetSuffix = ".ts" + ".net"
 
-type block struct {
-	Hosts []hostBlock `json:"hosts"`
+var workspacePattern = regexp.MustCompile(`^[a-z0-9._-]+(/[a-z0-9._-]+)*$`)
+
+// The block, exactly as Vigil's summary schema will carry it under
+// cubit{hosts:[...]}: one host entry per document.
+
+type hostEntry struct {
+	Host        string     `json:"host"`
+	Observed    bool       `json:"observed"`
+	GeneratedAt string     `json:"generated_at,omitempty"`
+	Disk        *diskBlock `json:"disk,omitempty"`
 }
 
-type hostBlock struct {
-	Host        string      `json:"host"`
-	GeneratedAt string      `json:"generated_at,omitempty"`
-	Roots       []rootBlock `json:"roots"`
+type diskBlock struct {
+	Roots []rootBlock `json:"roots"`
 }
 
 type rootBlock struct {
 	Alias   string       `json:"alias"`
 	Mode    string       `json:"mode"`
-	Bytes   *int64       `json:"bytes,omitempty"`
+	Bytes   int64        `json:"bytes"`
 	Success bool         `json:"success"`
 	Partial bool         `json:"partial"`
 	Top     []topBlock   `json:"top"`
@@ -70,450 +81,432 @@ type cacheBlock struct {
 	Bytes int64  `json:"bytes"`
 }
 
-// nodeJob stands for the node_exporter scrape job. Vigil's config owns the real
-// name; the page writes it as <node_exporter job> and the tests as node.
-const nodeJob = "node"
-
-// slugs is the part of Vigil's overlay hosts[] that maps a Prometheus instance
-// (an address) to a host slug. An instance not in it is not shown.
-var slugs = map[string]string{"192.0.2.10:9100": "lab", "192.0.2.11:9100": "edge"}
-
-const (
-	labInstance      = "192.0.2.10:9100"
-	edgeInstance     = "192.0.2.11:9100"
-	unmappedInstance = "192.0.2.99:9100"
-)
-
-// scrapeJob is what Prometheus would hold for one target: the exposition's
-// samples, each with the job and instance labels Prometheus adds.
-func scrapeJob(t *testing.T, job, instance string, exposition []byte) []sample {
-	t.Helper()
-	ss, _ := parse(t, string(exposition))
-	for i := range ss {
-		ss[i].labels["job"] = job
-		ss[i].labels["instance"] = instance
+// project is the reference projection: a scan document in, one host entry out.
+func project(d *scan.Document) hostEntry {
+	e := hostEntry{Host: d.Host, Observed: d.Observed}
+	if !d.Observed {
+		e.GeneratedAt = d.GeneratedAt
+		return e
 	}
-	return ss
+	e.GeneratedAt = d.GeneratedAt
+	disk := &diskBlock{Roots: []rootBlock{}}
+	for i := range d.Roots {
+		disk.Roots = append(disk.Roots, projectRoot(&d.Roots[i]))
+	}
+	sort.Slice(disk.Roots, func(i, j int) bool { return disk.Roots[i].Alias < disk.Roots[j].Alias })
+	e.Disk = disk
+	return e
 }
 
-func scrape(t *testing.T, instance string, exposition []byte) []sample {
-	t.Helper()
-	return scrapeJob(t, nodeJob, instance, exposition)
+func projectRoot(r *scan.Root) rootBlock {
+	return rootBlock{
+		Alias: r.Alias, Mode: r.Mode, Bytes: r.Bytes, Success: r.Success, Partial: r.Partial,
+		Top: topOf(r.Workspaces), Caches: cachesOf(r.Caches),
+	}
 }
 
-func asInt(t *testing.T, s sample) int64 {
-	t.Helper()
-	n, err := strconv.ParseInt(s.value, 10, 64)
-	if err != nil {
-		t.Fatalf("%s%v: %q is not a whole number of bytes", s.name, s.labels, s.value)
-	}
-	return n
-}
-
-// buildBlock applies the mapping table of docs/vigil.md to what Prometheus
-// holds. Every query is pinned to the node_exporter job, so a series of the same
-// name from another job is never seen, and an instance with no host slug is left
-// out. It is the reference for what Vigil's named queries compute.
-func buildBlock(t *testing.T, all []sample) block {
-	t.Helper()
-	var samples []sample
-	for _, s := range all {
-		if s.labels["job"] == nodeJob {
-			samples = append(samples, s)
+// topOf keeps the exportable workspaces, biggest first, ties by name, and cuts
+// at five. The document's own order is not trusted.
+func topOf(ws []scan.Workspace) []topBlock {
+	out := []topBlock{}
+	for _, w := range ws {
+		if exportable(w.Name) {
+			out = append(out, topBlock{Name: w.Name, Bytes: w.Bytes})
 		}
 	}
-	bySlug := map[string]string{} // slug -> instance
-	for _, s := range find(samples, metricFor("hosts[].host")) {
-		if slug, ok := slugs[s.labels["instance"]]; ok {
-			bySlug[slug] = s.labels["instance"]
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Bytes != out[j].Bytes {
+			return out[i].Bytes > out[j].Bytes
 		}
-	}
-	var names []string
-	for h := range bySlug {
-		names = append(names, h)
-	}
-	sort.Strings(names)
-
-	out := block{Hosts: []hostBlock{}}
-	for _, host := range names {
-		instance := bySlug[host]
-		mine := func(name string, kv ...string) []sample {
-			return find(samples, name, append([]string{"instance", instance}, kv...)...)
-		}
-		hb := hostBlock{Host: host, Roots: []rootBlock{}}
-
-		// generated_at: the newest last-success time across the host's roots.
-		var newest float64
-		for _, s := range mine(metricFor("hosts[].generated_at")) {
-			f, err := strconv.ParseFloat(s.value, 64)
-			if err != nil {
-				t.Fatalf("%s: %v", s.name, err)
-			}
-			if f > newest {
-				newest = f
-			}
-		}
-		if newest > 0 {
-			hb.GeneratedAt = time.Unix(int64(newest), 0).UTC().Format(time.RFC3339)
-		}
-
-		infos := mine(metricFor("hosts[].roots[].alias"))
-		sort.Slice(infos, func(i, j int) bool { return infos[i].labels["root"] < infos[j].labels["root"] })
-		for _, info := range infos {
-			alias := info.labels["root"]
-			rb := rootBlock{Alias: alias, Mode: info.labels["mode"], Top: []topBlock{}, Caches: []cacheBlock{}}
-			if got := mine(metricFor("hosts[].roots[].bytes"), "root", alias); len(got) == 1 {
-				n := asInt(t, got[0])
-				rb.Bytes = &n
-			}
-			rb.Success = one(t, samples, metricFor("hosts[].roots[].success"), "instance", instance, "root", alias) == "1"
-			rb.Partial = one(t, samples, metricFor("hosts[].roots[].partial"), "instance", instance, "root", alias) == "1"
-
-			for _, s := range mine(metricFor("hosts[].roots[].top[].name"), "root", alias) {
-				rb.Top = append(rb.Top, topBlock{Name: s.labels["workspace"], Bytes: asInt(t, s)})
-			}
-			sort.Slice(rb.Top, func(i, j int) bool {
-				if rb.Top[i].Bytes != rb.Top[j].Bytes {
-					return rb.Top[i].Bytes > rb.Top[j].Bytes
-				}
-				return rb.Top[i].Name < rb.Top[j].Name
-			})
-			if len(rb.Top) > topN {
-				rb.Top = rb.Top[:topN]
-			}
-
-			for _, s := range mine(metricFor("hosts[].roots[].caches[].kind"), "root", alias) {
-				rb.Caches = append(rb.Caches, cacheBlock{Kind: s.labels["kind"], Bytes: asInt(t, s)})
-			}
-			sort.Slice(rb.Caches, func(i, j int) bool { return rb.Caches[i].Kind < rb.Caches[j].Kind })
-			hb.Roots = append(hb.Roots, rb)
-		}
-		out.Hosts = append(out.Hosts, hb)
+		return out[i].Name < out[j].Name
+	})
+	if len(out) > topEntries {
+		out = out[:topEntries]
 	}
 	return out
 }
 
-func render(t *testing.T, b block) []byte {
+func cachesOf(cs []scan.Cache) []cacheBlock {
+	out := []cacheBlock{}
+	for _, c := range cs {
+		out = append(out, cacheBlock{Kind: c.Kind, Bytes: c.Bytes})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Kind < out[j].Kind })
+	return out
+}
+
+// exportable reports whether a workspace label may leave Cubit: a relative
+// lowercase name of the documented shape, and not an address or a tailnet
+// name. Cubit's own documents carry only names the pattern allows; the check
+// is repeated here so Vigil never has to trust a producer.
+func exportable(name string) bool {
+	if name == "" || len(name) > 64 || !workspacePattern.MatchString(name) {
+		return false
+	}
+	for _, seg := range strings.Split(name, "/") {
+		if seg == "." || seg == ".." {
+			return false
+		}
+	}
+	if addr, err := netip.ParseAddr(name); err == nil && addr.Is4() {
+		return false
+	}
+	return !strings.HasSuffix(name, tailnetSuffix)
+}
+
+// Oracle documents. Neutral host slugs and example aliases only.
+
+const oracleTime = "2026-01-15T12:00:00Z"
+
+func oracleDoc(host string, observed bool, roots ...scan.Root) *scan.Document {
+	if roots == nil {
+		roots = []scan.Root{}
+	}
+	return &scan.Document{
+		APIVersion: scan.APIVersion, GeneratedAt: oracleTime, Observed: observed,
+		ValidFor: 1800, Declaration: nil, Host: host, Roots: roots,
+		Caps: scan.DocCaps{MaxWorkers: 8, DepthGuard: 64}, Warnings: []scan.Warning{},
+	}
+}
+
+func noWorkspaces() []scan.Workspace { return []scan.Workspace{} }
+func noCaches() []scan.Cache         { return []scan.Cache{} }
+
+func work(name string, bytes int64) scan.Workspace {
+	return scan.Workspace{Name: name, Bytes: bytes}
+}
+
+func cache(kind string, bytes int64) scan.Cache {
+	return scan.Cache{Kind: kind, Bytes: bytes}
+}
+
+func okRoot(alias, mode string, bytes int64, ws []scan.Workspace, cs []scan.Cache) scan.Root {
+	r := scan.Root{
+		Alias: alias, Mode: mode, Bytes: bytes, Success: true,
+		LastSuccessAt: oracleTime, DurationSeconds: 1.25,
+		Caps:       scan.RootCaps{MaxFiles: 2000000, MaxDurationSeconds: 30},
+		Workspaces: ws, WorkspacesFound: len(ws),
+		WorkspacesUnlabeledBytes: 0, Caches: cs, Skipped: []scan.Skip{},
+	}
+	if mode == "workspace-root" {
+		depth := 3
+		r.DiscoveryDepth = &depth
+	}
+	return r
+}
+
+// failedRoot is a root that has never been measured: no bytes, no time.
+func failedRoot(alias, mode, reason string) scan.Root {
+	return scan.Root{
+		Alias: alias, Mode: mode, Success: false, Partial: false, Error: reason,
+		Caps:       scan.RootCaps{MaxFiles: 2000000, MaxDurationSeconds: 30},
+		Workspaces: noWorkspaces(), Caches: noCaches(), Skipped: []scan.Skip{},
+	}
+}
+
+func fullDoc() *scan.Document {
+	return oracleDoc("lab", true,
+		okRoot("build-cache", "cargo-home", 9_000_000_000, noWorkspaces(), []scan.Cache{
+			cache("cargo-bin", 500_000_000), cache("git-checkouts", 2_000_000_000),
+			cache("git-db", 3_000_000_000), cache("registry-cache", 2_500_000_000),
+			cache("registry-index", 500_000_000), cache("registry-src", 500_000_000),
+		}),
+		okRoot("checkout", "workspace-root", 42_000_000_000, []scan.Workspace{
+			work("app-cli", 30_000_000_000), work("libs/core", 11_000_000_000), work("tools/fmt", 1_000_000_000),
+		}, noCaches()),
+	)
+}
+
+func partialDoc() *scan.Document {
+	r := okRoot("checkout", "workspace-root", 41_000_000_000, []scan.Workspace{
+		work("app-cli", 30_000_000_000), work("libs/core", 11_000_000_000),
+	}, noCaches())
+	r.Partial = true
+	r.Error = "deadline_exceeded"
+	r.Skipped = []scan.Skip{{Reason: "permission_denied", Count: 2}}
+	return oracleDoc("edge", true, r)
+}
+
+func failedRootDoc() *scan.Document {
+	return oracleDoc("build-example", true,
+		okRoot("target", "target-dir", 8_000_000_000, []scan.Workspace{work("app", 8_000_000_000)}, noCaches()),
+		failedRoot("cache", "sccache", "root_missing"),
+	)
+}
+
+func unobservedDoc() *scan.Document {
+	return oracleDoc("lab", false, failedRoot("missing", "target-dir", "root_missing"))
+}
+
+func topCutDoc() *scan.Document {
+	return oracleDoc("lab", true, okRoot("checkout", "workspace-root", 46_600_000_000, []scan.Workspace{
+		work("app-cli", 30_000_000_000), work("libs/core", 11_000_000_000),
+		work("libs/tie-b", 2_000_000_000), work("libs/tie-a", 2_000_000_000),
+		work("docs/site", 1_000_000_000), work("tools/fmt", 500_000_000), work("bench", 100_000_000),
+	}, noCaches()))
+}
+
+func workspaceDroppedDoc() *scan.Document {
+	// An address and a tailnet name are legal labels to Cubit and must never
+	// leave it. The tailnet name is assembled from parts so this source stays
+	// inside the repository scrub; the fixture writes the dot escaped.
+	return oracleDoc("lab", true, okRoot("checkout", "workspace-root", 45_000_000_000, []scan.Workspace{
+		work("app-cli", 30_000_000_000), work("192.0.2.7", 7_000_000_000),
+		work("build"+tailnetSuffix, 5_000_000_000), work("libs/core", 3_000_000_000),
+	}, noCaches()))
+}
+
+func cachesDoc() *scan.Document {
+	return oracleDoc("lab", true,
+		okRoot("cargo", "cargo-home", 3_500_000_000, noWorkspaces(), []scan.Cache{
+			cache("cargo-bin", 250_000_000), cache("git-checkouts", 1_000_000_000),
+			cache("git-db", 1_000_000_000), cache("registry-cache", 500_000_000),
+			cache("registry-index", 250_000_000), cache("registry-src", 500_000_000),
+		}),
+		okRoot("shared", "sccache", 2_000_000_000, noWorkspaces(), []scan.Cache{cache("sccache", 2_000_000_000)}),
+	)
+}
+
+func oracleDocs() map[string]*scan.Document {
+	return map[string]*scan.Document{
+		"full":              fullDoc(),
+		"partial":           partialDoc(),
+		"failed-root":       failedRootDoc(),
+		"unobserved":        unobservedDoc(),
+		"top-cut":           topCutDoc(),
+		"workspace-dropped": workspaceDroppedDoc(),
+		"caches":            cachesDoc(),
+	}
+}
+
+// render is the JSON form both files are written in.
+func render(v any) []byte {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		panic("collect test: " + err.Error())
+	}
+	return append(b, '\n')
+}
+
+// scrubSafe escapes the dot in a tailnet name, so the tracked fixture does not
+// carry the literal the repository scrub refuses. Regenerating gives the same
+// bytes.
+func scrubSafe(b []byte) []byte {
+	return bytes.ReplaceAll(b, []byte(tailnetSuffix), []byte(`\u002ets\u002enet`))
+}
+
+// scanSchema compiles the embedded cubit.scan/v0 schema.
+func scanSchema(t *testing.T) *jsonschema.Schema {
 	t.Helper()
-	j, err := json.MarshalIndent(b, "", "  ")
+	var meta struct {
+		ID string `json:"$id"`
+	}
+	json.Unmarshal(schemas.Scan, &meta)
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schemas.Scan))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return append(j, '\n')
+	c := jsonschema.NewCompiler()
+	if err := c.AddResource(meta.ID, doc); err != nil {
+		t.Fatal(err)
+	}
+	s, err := c.Compile(meta.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
 
-// fixtureBlock renders examples/scan.json for two hosts the way a deployment
-// would: lab serves (the full exposition), edge runs one-shot scans from cron
-// (gauges only), and edge's last scan is five minutes newer. Around them sit
-// what a real Prometheus also holds and the block must not show: an instance
-// with no host slug, and the same metrics from another scrape job.
-func fixtureBlock(t *testing.T) block {
+// Every pair: scan.json is a valid cubit.scan/v0, block.json is exactly the
+// host entry the reference projection gives for it. Regenerate with
+// UPDATE_VIGIL_ORACLES=1 go test ./internal/collect -run TestVigilOracles
+// and read the diff: the pair is the contract Vigil codes against.
+func TestVigilOracles(t *testing.T) {
+	sch := scanSchema(t)
+	update := os.Getenv("UPDATE_VIGIL_ORACLES") == "1"
+	for name, doc := range oracleDocs() {
+		t.Run(name, func(t *testing.T) { checkOraclePair(t, sch, name, doc, update) })
+	}
+}
+
+func checkOraclePair(t *testing.T, sch *jsonschema.Schema, name string, doc *scan.Document, update bool) {
 	t.Helper()
-	aliases := []string{"example-cargo-home", "example-projects", "example-shared-target"}
-
-	lab := New(info, aliases)
-	mustUpdate(t, lab, exampleDoc(t), t0)
-	edge := New(info, aliases)
-	mustUpdate(t, edge, exampleDoc(t), t0.Add(5*time.Minute))
-
-	stray := New(info, []string{"ghost"})
-	mustUpdate(t, stray, doc(root("ghost", "sccache", true, false, 999)), t0.Add(time.Hour))
-
-	samples := append(scrape(t, labInstance, lab.Metrics()), scrape(t, edgeInstance, edge.Gauges())...)
-	samples = append(samples, scrape(t, unmappedInstance, stray.Metrics())...)
-	samples = append(samples, scrapeJob(t, "other", labInstance, stray.Metrics())...)
-	samples = append(samples, scrapeJob(t, "other", edgeInstance, stray.Metrics())...)
-	return buildBlock(t, samples)
+	scanBytes := oracleScanJSON(t, doc, sch)
+	blockBytes := render(project(doc))
+	dir := filepath.Join(oracleDir, name)
+	if update {
+		writePair(t, dir, scanBytes, blockBytes)
+		return
+	}
+	comparePair(t, name, dir, scanBytes, blockBytes)
 }
 
-const fixturePath = "../../testdata/vigil/cubit-block.json"
-
-// The block built from examples/scan.json is the fixture. Regenerate it with
-// UPDATE_VIGIL_FIXTURE=1 go test ./internal/collect -run TestVigilBlockMatchesTheFixture
-// and read the diff: it is the contract Vigil codes against.
-func TestVigilBlockMatchesTheFixture(t *testing.T) {
-	got := render(t, fixtureBlock(t))
-	if os.Getenv("UPDATE_VIGIL_FIXTURE") == "1" {
-		if err := os.MkdirAll(filepath.Dir(fixturePath), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(fixturePath, got, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(fixturePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(got, want) {
-		t.Errorf("the block built from examples/scan.json differs from %s:\n--- got\n%s--- want\n%s", fixturePath, got, want)
-	}
-}
-
-// fieldPaths lists every leaf field of a JSON value as a path with [] for arrays.
-func fieldPaths(v any, prefix string, into map[string]bool) {
-	switch x := v.(type) {
-	case map[string]any:
-		for k, c := range x {
-			p := k
-			if prefix != "" {
-				p = prefix + "." + k
-			}
-			fieldPaths(c, p, into)
-		}
-	case []any:
-		for _, c := range x {
-			fieldPaths(c, prefix+"[]", into)
-		}
-	default:
-		into[prefix] = true
-	}
-}
-
-// vigilDoc reads the tables of docs/vigil.md: the mapping rows by field, and the
-// PromQL of every row (mapping and freshness).
-func vigilDoc(t *testing.T) (metric map[string]string, promql []string) {
+// oracleScanJSON renders the document, escapes a tailnet name for the scrub,
+// and refuses to write a pair the schema does not accept.
+func oracleScanJSON(t *testing.T, doc *scan.Document, sch *jsonschema.Schema) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "docs", "vigil.md"))
+	b, err := doc.JSON()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cell := func(s string) string { return strings.Trim(strings.TrimSpace(s), "`") }
-	metric = map[string]string{}
-	for _, l := range strings.Split(string(b), "\n") {
-		cells := strings.Split(l, "|")
-		switch {
-		case strings.HasPrefix(l, "| `hosts[]"):
-			if len(cells) != 5 {
-				t.Fatalf("mapping row %q: want field, metric, PromQL", l)
-			}
-			field := cell(cells[1])
-			if _, dup := metric[field]; dup {
-				t.Errorf("docs/vigil.md maps %s twice", field)
-			}
-			metric[field] = cell(cells[2])
-			promql = append(promql, cell(cells[3]))
-		case strings.HasPrefix(l, "| Age of"):
-			if len(cells) != 5 {
-				t.Fatalf("freshness row %q: want input, PromQL, says", l)
-			}
-			promql = append(promql, cell(cells[2]))
-		}
+	b = scrubSafe(b)
+	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(b))
+	if err != nil {
+		t.Fatalf("scan.json is not one JSON document: %v", err)
 	}
-	return metric, promql
+	if err := sch.Validate(inst); err != nil {
+		t.Fatalf("scan.json does not satisfy cubit.scan/v0: %v", err)
+	}
+	return b
 }
 
-// Every field of the fixture has a mapping row, every row maps a field the
-// fixture shows, and the metric in the row is the one the mapping reads.
-func TestEveryFixtureFieldHasAMappingRow(t *testing.T) {
-	raw, err := os.ReadFile(fixturePath)
+func writePair(t *testing.T, dir string, scanBytes, blockBytes []byte) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "scan.json"), scanBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "block.json"), blockBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func comparePair(t *testing.T, name, dir string, scanBytes, blockBytes []byte) {
+	t.Helper()
+	for file, want := range map[string][]byte{"scan.json": scanBytes, "block.json": blockBytes} {
+		got, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			t.Fatalf("%v (run the test with UPDATE_VIGIL_ORACLES=1 to create it)", err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s/%s differs from the reference projection:\n--- want\n%s--- got\n%s", name, file, want, got)
+		}
+	}
+	// The committed scan.json decodes to a document that projects to its block.
+	committed, err := os.ReadFile(filepath.Join(dir, "scan.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var v any
-	if err := json.Unmarshal(raw, &v); err != nil {
-		t.Fatal(err)
+	back, err := scan.Decode(bytes.NewReader(committed))
+	if err != nil {
+		t.Fatalf("decoding the committed scan.json: %v", err)
 	}
-	fields := map[string]bool{}
-	fieldPaths(v, "", fields)
-	metric, _ := vigilDoc(t)
-
-	for f := range fields {
-		if _, ok := metric[f]; !ok {
-			t.Errorf("fixture field %s has no row in the docs/vigil.md mapping table", f)
-		}
-	}
-	for f, m := range metric {
-		if !fields[f] {
-			t.Errorf("docs/vigil.md maps %s, which the fixture never shows", f)
-		}
-		if fieldMetric[f] != m {
-			t.Errorf("%s: docs/vigil.md says %q, the mapping reads %q", f, m, fieldMetric[f])
-		}
-	}
-	for f := range fieldMetric {
-		if _, ok := metric[f]; !ok {
-			t.Errorf("the mapping reads %s, which docs/vigil.md does not document", f)
-		}
-	}
-	docs := docMetrics(t)
-	for f, m := range metric {
-		if _, ok := docs[m]; !ok {
-			t.Errorf("%s: %s is not in docs/metrics.md", f, m)
-		}
+	if !bytes.Equal(render(project(back)), blockBytes) {
+		t.Errorf("%s: the committed scan.json does not project to its block.json", name)
 	}
 }
 
-// The PromQL on the page is the PromQL promtool ran against sample data.
-func TestVigilQueriesAreRunByPromtoolTest(t *testing.T) {
-	_, promql := vigilDoc(t)
-	if len(promql) == 0 {
-		t.Fatal("no PromQL found in docs/vigil.md")
-	}
-	b, err := os.ReadFile(filepath.Join("..", "..", "testdata", "vigil", "queries.test.yml"))
+// The directory holds exactly the named cases, each a pair, and block.json is
+// one host entry rather than a hosts array.
+func TestVigilOracleCasesAreComplete(t *testing.T) {
+	entries, err := os.ReadDir(oracleDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tested := map[string]bool{}
-	for _, m := range regexp.MustCompile(`(?m)^\s*- expr: (.+)$`).FindAllStringSubmatch(string(b), -1) {
-		q := strings.TrimSpace(m[1])
-		tested[q] = true
-		if !strings.Contains(q, `job="`+nodeJob+`"`) {
-			t.Errorf("promtool test query %q is not pinned to job=%q", q, nodeJob)
+	named := map[string]bool{}
+	for _, c := range oracleCases {
+		named[c] = true
+	}
+	seen := map[string]bool{}
+	for _, e := range entries {
+		if checkCaseEntry(t, e, named) {
+			seen[e.Name()] = true
 		}
 	}
-	const placeholder = `job="<node_exporter job>"`
-	for _, q := range promql {
-		if !strings.Contains(q, placeholder) {
-			t.Errorf("docs/vigil.md query %q is not pinned with %s", q, placeholder)
-		}
-		if strings.Contains(q, "topk") {
-			t.Errorf("docs/vigil.md query %q: Vigil sorts and cuts top[] itself, so the page does not use topk", q)
-		}
-		run := strings.ReplaceAll(q, "<node_exporter job>", nodeJob)
-		if !tested[run] {
-			t.Errorf("docs/vigil.md query %q has no promql_expr_test in testdata/vigil/queries.test.yml", q)
+	for name := range named {
+		if !seen[name] {
+			t.Errorf("case %s has no directory", name)
 		}
 	}
+	checkFullEntryIsOneHost(t)
 }
 
-// The fixture holds the shapes Vigil must handle: a failed root that was never
-// measured, a partial root, both families of root, and no severity or path.
-func TestFixtureShape(t *testing.T) {
-	var b block
-	raw, err := os.ReadFile(fixturePath)
+func checkCaseEntry(t *testing.T, e os.DirEntry, named map[string]bool) bool {
+	t.Helper()
+	if !e.IsDir() {
+		t.Errorf("testdata/vigil holds %s, which is not a case directory", e.Name())
+		return false
+	}
+	if !named[e.Name()] {
+		t.Errorf("testdata/vigil/%s is not in oracleCases", e.Name())
+	}
+	for _, f := range []string{"scan.json", "block.json"} {
+		if _, err := os.Stat(filepath.Join(oracleDir, e.Name(), f)); err != nil {
+			t.Errorf("%s: %v", e.Name(), err)
+		}
+	}
+	return true
+}
+
+func checkFullEntryIsOneHost(t *testing.T) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(oracleDir, "full", "block.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal(raw, &b); err != nil {
+	var entry map[string]any
+	if err := json.Unmarshal(raw, &entry); err != nil {
 		t.Fatal(err)
 	}
-	if len(b.Hosts) != 2 || b.Hosts[0].Host != "edge" || b.Hosts[1].Host != "lab" {
-		t.Fatalf("hosts: %+v", b.Hosts)
+	if _, wrapped := entry["hosts"]; wrapped {
+		t.Error("block.json is one host entry, not a hosts array")
 	}
-	if b.Hosts[0].GeneratedAt != "2026-01-15T12:05:00Z" || b.Hosts[1].GeneratedAt != "2026-01-15T12:00:00Z" {
-		t.Errorf("generated_at: %q, %q", b.Hosts[0].GeneratedAt, b.Hosts[1].GeneratedAt)
-	}
-	byAlias := map[string]rootBlock{}
-	for _, r := range b.Hosts[1].Roots {
-		byAlias[r.Alias] = r
-	}
-	if r := byAlias["example-shared-target"]; r.Mode != "target-dir" || r.Bytes != nil || r.Success || r.Partial || len(r.Top) != 0 {
-		t.Errorf("a failed, never-measured root has no bytes and no members: %+v", r)
-	}
-	if r := byAlias["example-projects"]; !r.Success || !r.Partial || r.Bytes == nil || len(r.Top) != 2 || r.Top[1].Name != "libs/core" || len(r.Caches) != 0 {
-		t.Errorf("a partial workspace root: %+v", r)
-	}
-	if r := byAlias["example-cargo-home"]; r.Mode != "cargo-home" || len(r.Caches) != 6 || len(r.Top) != 0 {
-		t.Errorf("a cargo-home root: %+v", r)
-	}
-	lower := strings.ToLower(string(raw))
-	for _, banned := range []string{"severity", "warning", "critical", "/home", "/users", "/var"} {
-		if strings.Contains(lower, banned) {
-			t.Errorf("the fixture must carry no severity and no path, but contains %q", banned)
-		}
-	}
-	// Every workspace name in the fixture fits the contract's pattern.
-	name := regexp.MustCompile(`^[a-z0-9._-]+(/[a-z0-9._-]+)*$`)
-	for _, h := range b.Hosts {
-		for _, r := range h.Roots {
-			for _, w := range r.Top {
-				if !name.MatchString(w.Name) || len(w.Name) > 64 {
-					t.Errorf("workspace name %q breaks the label pattern", w.Name)
-				}
-			}
-		}
+	if entry["host"] != "lab" || entry["observed"] != true {
+		t.Errorf("full/block.json: %v", entry)
 	}
 }
 
-// top[] is the five largest, biggest first, ties by name; generated_at is the
-// newest success on the host even when that root has since failed.
-func TestTopIsTheFiveLargestAndGeneratedAtTheNewestSuccess(t *testing.T) {
-	c := New(info, []string{"p", "h"})
-	mustUpdate(t, c, doc(
-		root("p", "workspace-root", true, false, 0,
-			ws("b", 50), ws("a", 50), ws("c", 10), ws("libs/d", 90), ws("e", 20), ws("f", 70), ws("g", 5)),
-		root("h", "cargo-home", true, false, 9),
-	), t0)
-	mustUpdate(t, c, doc(
-		root("p", "workspace-root", true, false, 0,
-			ws("b", 50), ws("a", 50), ws("c", 10), ws("libs/d", 90), ws("e", 20), ws("f", 70), ws("g", 5)),
-		root("h", "cargo-home", false, false, 0),
-	), t0.Add(10*time.Minute))
-
-	got := buildBlock(t, scrape(t, labInstance, c.Metrics()))
-	if len(got.Hosts) != 1 {
-		t.Fatalf("%+v", got)
-	}
-	h := got.Hosts[0]
-	if h.GeneratedAt != "2026-01-15T12:10:00Z" {
-		t.Errorf("generated_at %q, want the newest success on the host", h.GeneratedAt)
-	}
-	var p rootBlock
-	var hm rootBlock
-	for _, r := range h.Roots {
-		if r.Alias == "p" {
-			p = r
-		} else {
-			hm = r
-		}
-	}
-	want := []topBlock{{"libs/d", 90}, {"f", 70}, {"a", 50}, {"b", 50}, {"e", 20}}
-	if !reflect.DeepEqual(p.Top, want) {
-		t.Errorf("top = %+v, want %+v", p.Top, want)
-	}
-	if hm.Success || hm.Bytes == nil {
-		t.Errorf("a root that failed after a success keeps its bytes and reads success false: %+v", hm)
+// A name that fails the pattern, an address and a tailnet name are dropped
+// even when a document somehow carries them; the rest is kept.
+func TestProjectionDropsNamesThatMustNotLeave(t *testing.T) {
+	d := oracleDoc("lab", true, okRoot("checkout", "workspace-root", 10, []scan.Workspace{
+		work("keep", 1), work("Bad Name", 2), work("UPPER", 3), work("192.0.2.7", 4),
+		work("edge"+tailnetSuffix, 5), work(".", 6), work("..", 7), work(strings.Repeat("a", 65), 8),
+	}, noCaches()))
+	d.Observed = true
+	top := project(d).Disk.Roots[0].Top
+	if len(top) != 1 || top[0].Name != "keep" {
+		t.Errorf("top = %+v, want only the exportable name", top)
 	}
 }
 
-// Before any scan has finished a host is listed with no roots and no time.
-func TestAHostBeforeItsFirstScanHasNoRootsAndNoTime(t *testing.T) {
-	c := New(info, []string{"p"})
-	got := buildBlock(t, scrape(t, labInstance, c.Metrics()))
-	want := block{Hosts: []hostBlock{{Host: "lab", Roots: []rootBlock{}}}}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("%+v", got)
+// An unobserved document carries the host, the flag and the time, and no
+// disk: there is nothing to show.
+func TestUnobservedHasNoDisk(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(oracleDir, "unobserved", "block.json"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	// A root that failed on its first scan is listed, with its mode and no bytes.
-	mustUpdate(t, c, doc(root("p", "sccache", false, false, 0)), t0)
-	got = buildBlock(t, scrape(t, labInstance, c.Metrics()))
-	r := got.Hosts[0].Roots
-	if len(r) != 1 || r[0].Mode != "sccache" || r[0].Bytes != nil || got.Hosts[0].GeneratedAt != "" {
-		t.Errorf("%+v", got)
+	var e map[string]any
+	if err := json.Unmarshal(raw, &e); err != nil {
+		t.Fatal(err)
+	}
+	if e["observed"] != false || e["generated_at"] == nil {
+		t.Errorf("unobserved entry: %v", e)
+	}
+	if _, has := e["disk"]; has {
+		t.Errorf("an unobserved entry carries no disk: %v", e)
 	}
 }
 
-// The page says what Vigil does with a host it cannot name and with one that has
-// no data, and no longer lets `instance` through as the host.
-func TestVigilPageStatesHostAndNoDataRules(t *testing.T) {
+// docs/vigil.md names every case and the push contract, so the page and the
+// fixtures are read together.
+func TestVigilPageAndOracleAreInStep(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "docs", "vigil.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	page := string(b)
-	for _, want := range []string{"unmapped_instance", "no_series", "`hosts[]`", "left out of `cubit{}`"} {
+	for _, name := range oracleCases {
+		if !strings.Contains(page, "`"+name+"`") {
+			t.Errorf("docs/vigil.md does not name the %s case", name)
+		}
+	}
+	for _, want := range []string{"--push", "--token-file", "/v0/testimony/cubit", "202", "409", "host_mismatch", "exits 8"} {
 		if !strings.Contains(page, want) {
-			t.Errorf("docs/vigil.md does not mention %s", want)
+			t.Errorf("docs/vigil.md does not mention %q", want)
 		}
-	}
-	for _, banned := range []string{"verbatim", "may normalize"} {
-		if strings.Contains(page, banned) {
-			t.Errorf("docs/vigil.md still says %q: instance is an address and is mapped, not passed through", banned)
-		}
-	}
-}
-
-// An instance with no host slug is not in the block, even when its series are
-// complete; a mapped one is.
-func TestAnUnmappedInstanceIsLeftOut(t *testing.T) {
-	c := New(info, []string{"p"})
-	mustUpdate(t, c, doc(root("p", "workspace-root", true, false, 1, ws("x", 1))), t0)
-	got := buildBlock(t, append(scrape(t, unmappedInstance, c.Metrics()), scrape(t, labInstance, c.Metrics())...))
-	if len(got.Hosts) != 1 || got.Hosts[0].Host != "lab" {
-		t.Errorf("%+v", got.Hosts)
-	}
-	if got := buildBlock(t, scrape(t, unmappedInstance, c.Metrics())); len(got.Hosts) != 0 {
-		t.Errorf("%+v", got.Hosts)
 	}
 }

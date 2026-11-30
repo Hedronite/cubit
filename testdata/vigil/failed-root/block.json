@@ -1,0 +1,32 @@
+{
+  "host": "build-example",
+  "observed": true,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "disk": {
+    "roots": [
+      {
+        "alias": "cache",
+        "mode": "sccache",
+        "bytes": 0,
+        "success": false,
+        "partial": false,
+        "top": [],
+        "caches": []
+      },
+      {
+        "alias": "target",
+        "mode": "target-dir",
+        "bytes": 8000000000,
+        "success": true,
+        "partial": false,
+        "top": [
+          {
+            "name": "app",
+            "bytes": 8000000000
+          }
+        ],
+        "caches": []
+      }
+    ]
+  }
+}

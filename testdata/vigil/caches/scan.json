@@ -1,0 +1,85 @@
+{
+  "apiVersion": "cubit.scan/v0",
+  "generated_at": "2026-01-15T12:00:00Z",
+  "observed": true,
+  "valid_for": 1800,
+  "declaration": null,
+  "host": "lab",
+  "roots": [
+    {
+      "alias": "cargo",
+      "mode": "cargo-home",
+      "bytes": 3500000000,
+      "success": true,
+      "partial": false,
+      "last_success_at": "2026-01-15T12:00:00Z",
+      "duration_seconds": 1.25,
+      "caps": {
+        "max_files": 2000000,
+        "max_duration_seconds": 30
+      },
+      "profiles_emitted": false,
+      "workspaces": [],
+      "workspaces_found": 0,
+      "workspaces_unlabeled": 0,
+      "workspaces_unlabeled_bytes": 0,
+      "caches": [
+        {
+          "kind": "cargo-bin",
+          "bytes": 250000000
+        },
+        {
+          "kind": "git-checkouts",
+          "bytes": 1000000000
+        },
+        {
+          "kind": "git-db",
+          "bytes": 1000000000
+        },
+        {
+          "kind": "registry-cache",
+          "bytes": 500000000
+        },
+        {
+          "kind": "registry-index",
+          "bytes": 250000000
+        },
+        {
+          "kind": "registry-src",
+          "bytes": 500000000
+        }
+      ],
+      "skipped": []
+    },
+    {
+      "alias": "shared",
+      "mode": "sccache",
+      "bytes": 2000000000,
+      "success": true,
+      "partial": false,
+      "last_success_at": "2026-01-15T12:00:00Z",
+      "duration_seconds": 1.25,
+      "caps": {
+        "max_files": 2000000,
+        "max_duration_seconds": 30
+      },
+      "profiles_emitted": false,
+      "workspaces": [],
+      "workspaces_found": 0,
+      "workspaces_unlabeled": 0,
+      "workspaces_unlabeled_bytes": 0,
+      "caches": [
+        {
+          "kind": "sccache",
+          "bytes": 2000000000
+        }
+      ],
+      "skipped": []
+    }
+  ],
+  "caps": {
+    "max_workers": 8,
+    "depth_guard": 64
+  },
+  "warnings": []
+}

@@ -30,6 +30,10 @@ const (
 	// exitTextfile: `scan --textfile-dir` could not write cubit.prom after the
 	// scan. The document is still printed. It is not 6, which means a bug.
 	exitTextfile = 7
+	// exitPush: `scan --push` could not deliver the document to Vigil. It is
+	// attempted after every other output is written, and the document is still
+	// printed. It is not 6, which means a bug.
+	exitPush = 8
 )
 
 // exitError carries an exit code out of a command.
@@ -143,7 +147,7 @@ func errReason(err error) string {
 
 func scanCmd(configFile *string, stdout, stderr io.Writer) *cobra.Command {
 	var asJSON bool
-	var textfileDir string
+	var textfileDir, pushURL, tokenFile string
 	var validFor int
 	c := &cobra.Command{
 		Use:   "scan",
@@ -153,12 +157,21 @@ Human table by default; --json prints cubit.scan/v0 alone on stdout.
 With --textfile-dir DIR, also write cubit.prom (node_exporter
 textfile format) after the scan. The directory must already exist
 and sit outside the refuse list; Cubit never creates it.
+With --push URL --token-file FILE, also send the bytes --json prints to
+Vigil's POST /v0/testimony/cubit, after every other output is written.
+The token comes only from FILE, which must be mode 0600 or tighter. The
+URL must be http or https with no user information, query or fragment;
+one attempt is made and a redirect is never followed.
 The document says how long it stands (valid_for, --valid-for, whole
 seconds) and carries the config's declaration, or null.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if validFor < 1 {
 				return usageErr("--valid-for must be a whole number of seconds, at least 1")
+			}
+			pusher, err := pushClient(pushURL, tokenFile, exitConfig)
+			if err != nil {
+				return err
 			}
 			cfg, _, err := load(*configFile, stderr, false)
 			if err != nil {
@@ -169,16 +182,12 @@ seconds) and carries the config's declaration, or null.`,
 				return &exitError{exitConfig, err.Error()}
 			}
 			spec.ValidFor = validFor
-			var tw *textfile.Writer
-			if textfileDir != "" {
-				if tw, err = openTextfile(textfileDir, spec, exitConfig); err != nil {
-					return err
-				}
-				defer func() { _ = tw.Close() }()
-				for _, w := range tw.Warnings {
-					fmt.Fprintf(stderr, "cubit: warning: --textfile-dir %s: %s\n", textfileDir, w)
-				}
+			tw, err := openTextfile(textfileDir, spec, exitConfig)
+			if err != nil {
+				return err
 			}
+			defer closeTextfile(tw)
+			textfileWarnings(stderr, textfileDir, tw)
 			ctx, which, stop := watchSignals(context.Background())
 			defer stop()
 			doc, err := scan.Scan(ctx, spec, scan.Env{})
@@ -201,24 +210,18 @@ seconds) and carries the config's declaration, or null.`,
 					fmt.Fprintf(stderr, "cubit: %s\n", writeFailure(textfileDir, err))
 				}
 			}
-			if asJSON {
-				b, err := doc.JSON()
-				if err != nil {
-					return &exitError{exitInternal, err.Error()}
-				}
-				_, _ = stdout.Write(b)
-			} else {
-				report.Table(stdout, doc, *configFile)
+			code, err := finishScan(ctx, stdout, stderr, doc, asJSON, *configFile, pusher, writeFailed)
+			if err != nil {
+				return &exitError{exitInternal, err.Error()}
 			}
-			if writeFailed {
-				return exitCode(exitTextfile)
-			}
-			return exitCode(doc.ExitCode())
+			return exitCode(code)
 		},
 	}
 	c.Flags().BoolVar(&asJSON, "json", false, "print cubit.scan/v0 instead of the human table")
 	c.Flags().StringVar(&textfileDir, "textfile-dir", "", "write cubit.prom into `DIR` after the scan (node_exporter textfile format)")
 	c.Flags().IntVar(&validFor, "valid-for", scan.DefaultValidFor, "whole `SECONDS` the document stands for (valid_for), at least 1")
+	c.Flags().StringVar(&pushURL, "push", "", "POST the document to `URL` (Vigil testimony route) after the scan")
+	c.Flags().StringVar(&tokenFile, "token-file", "", "read the Vigil token from `FILE`, mode 0600 or tighter")
 	return c
 }
 
@@ -298,7 +301,7 @@ func versionCmd(stdout io.Writer) *cobra.Command {
 }
 
 func serveCmd(configFile *string, stderr io.Writer) *cobra.Command {
-	var listen, level, textfileDir string
+	var listen, level, textfileDir, pushURL, tokenFile string
 	var unsafe bool
 	c := &cobra.Command{
 		Use:   "serve",
@@ -314,11 +317,20 @@ serving; it never touches the scanner. Scans run on an interval
 With --textfile-dir DIR, the same bytes /metrics serves are also
 written to cubit.prom in DIR after every scan.
 
+With --push URL --token-file FILE, the same document is POSTed to
+Vigil's testimony route after every scan. A failed push is logged and
+scanning continues; the token rules, the URL rules and the one attempt
+are the same as for scan.
+
 The metrics endpoint is unauthenticated. The bind address must be a
 loopback address; anything wider requires --unsafe-listen, which logs
 one warning with the bound address.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			pusher, err := pushClient(pushURL, tokenFile, exitServe)
+			if err != nil {
+				return err
+			}
 			lvl, err := parseLevel(level)
 			if err != nil {
 				return usageErr("%v", err)
@@ -331,28 +343,23 @@ one warning with the bound address.`,
 			if err != nil {
 				return &exitError{exitConfig, err.Error()}
 			}
-			var tw *textfile.Writer
-			if textfileDir != "" {
-				if tw, err = openTextfile(textfileDir, spec, exitServe); err != nil {
-					return err
-				}
-				defer func() { _ = tw.Close() }()
+			tw, err := openTextfile(textfileDir, spec, exitServe)
+			if err != nil {
+				return err
 			}
+			defer closeTextfile(tw)
 			log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: lvl}))
 			spec.Log = log
-			if tw != nil {
-				for _, w := range tw.Warnings {
-					log.Warn("the textfile directory is open to more writers than it should be", "detail", w,
-						"hint", "restrict the directory to the user running cubit and the user reading it")
-				}
-			}
+			logTextfileWarnings(log, tw)
 			ctx, _, stop := watchSignals(context.Background())
 			defer stop()
-			err = serve.Run(ctx, serve.Options{
+			opts := serve.Options{
 				Spec: spec, Interval: cfg.EffectiveInterval(), Addr: listen, Unsafe: unsafe,
 				ConfigName: filepath.Base(*configFile), Log: log, Info: version.Get(),
 				Textfile: textfileSink(tw),
-			})
+			}
+			attachPush(&opts, ctx, pusher, log)
+			err = serve.Run(ctx, opts)
 			var refused *serve.RefusedError
 			var lerr *serve.ListenError
 			switch {
@@ -368,6 +375,8 @@ one warning with the bound address.`,
 	c.Flags().BoolVar(&unsafe, "unsafe-listen", false, "allow a non-loopback bind (the metrics endpoint is unauthenticated)")
 	c.Flags().StringVar(&level, "log-level", "info", "log `LEVEL`: debug, info, warn or error")
 	c.Flags().StringVar(&textfileDir, "textfile-dir", "", "rewrite cubit.prom in `DIR` after every scan (node_exporter textfile format)")
+	c.Flags().StringVar(&pushURL, "push", "", "POST each document to `URL` (Vigil testimony route) after every scan")
+	c.Flags().StringVar(&tokenFile, "token-file", "", "read the Vigil token from `FILE`, mode 0600 or tighter")
 	return c
 }
 

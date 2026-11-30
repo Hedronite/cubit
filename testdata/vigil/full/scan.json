@@ -1,0 +1,94 @@
+{
+  "apiVersion": "cubit.scan/v0",
+  "generated_at": "2026-01-15T12:00:00Z",
+  "observed": true,
+  "valid_for": 1800,
+  "declaration": null,
+  "host": "lab",
+  "roots": [
+    {
+      "alias": "build-cache",
+      "mode": "cargo-home",
+      "bytes": 9000000000,
+      "success": true,
+      "partial": false,
+      "last_success_at": "2026-01-15T12:00:00Z",
+      "duration_seconds": 1.25,
+      "caps": {
+        "max_files": 2000000,
+        "max_duration_seconds": 30
+      },
+      "profiles_emitted": false,
+      "workspaces": [],
+      "workspaces_found": 0,
+      "workspaces_unlabeled": 0,
+      "workspaces_unlabeled_bytes": 0,
+      "caches": [
+        {
+          "kind": "cargo-bin",
+          "bytes": 500000000
+        },
+        {
+          "kind": "git-checkouts",
+          "bytes": 2000000000
+        },
+        {
+          "kind": "git-db",
+          "bytes": 3000000000
+        },
+        {
+          "kind": "registry-cache",
+          "bytes": 2500000000
+        },
+        {
+          "kind": "registry-index",
+          "bytes": 500000000
+        },
+        {
+          "kind": "registry-src",
+          "bytes": 500000000
+        }
+      ],
+      "skipped": []
+    },
+    {
+      "alias": "checkout",
+      "mode": "workspace-root",
+      "bytes": 42000000000,
+      "success": true,
+      "partial": false,
+      "last_success_at": "2026-01-15T12:00:00Z",
+      "duration_seconds": 1.25,
+      "caps": {
+        "max_files": 2000000,
+        "max_duration_seconds": 30
+      },
+      "discovery_depth": 3,
+      "profiles_emitted": false,
+      "workspaces": [
+        {
+          "name": "app-cli",
+          "bytes": 30000000000
+        },
+        {
+          "name": "libs/core",
+          "bytes": 11000000000
+        },
+        {
+          "name": "tools/fmt",
+          "bytes": 1000000000
+        }
+      ],
+      "workspaces_found": 3,
+      "workspaces_unlabeled": 0,
+      "workspaces_unlabeled_bytes": 0,
+      "caches": [],
+      "skipped": []
+    }
+  ],
+  "caps": {
+    "max_workers": 8,
+    "depth_guard": 64
+  },
+  "warnings": []
+}
