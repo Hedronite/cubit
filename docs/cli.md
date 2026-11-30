@@ -247,7 +247,7 @@ Only "0–2 means a scan ran, 3+ means it could not" is the public contract. Cod
 | 1 | partial — a scan ran but some bytes went unmeasured (a cap or an unreadable subtree); sizes are lower bounds |
 | 2 | nothing usable — a scan ran but every root failed |
 | 3 | usage — bad flag or arguments |
-| 4 | invalid config: `validate` findings, an unreadable or refused config, and (for `scan`) a `--textfile-dir` preflight failure (a missing, refused, world-writable or locked directory, or a `cubit.prom` that is not ours); nothing was scanned |
+| 4 | invalid config: `validate` findings, an unreadable or refused config, and (for `scan`) a `--textfile-dir` or `--push` preflight failure (a missing, refused, world-writable or locked directory, a `cubit.prom` that is not ours, a bad push URL, or a token file looser than 0600); nothing was scanned |
 | 5 | `serve` refused to start: a non-loopback bind without `--unsafe-listen`, a listen that failed, or a `--textfile-dir` or `--push` preflight failure (a bad URL, or a token file looser than 0600) |
 | 6 | internal error: `main` recovered a panic; a crash never reads as a scan result |
 | 7 | `scan --textfile-dir` could not write `cubit.prom` after the scan; the document is still printed on stdout and the failure is one line on stderr |

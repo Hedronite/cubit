@@ -16,6 +16,7 @@ The rules are the client's, not the operator's:
 - **The body is the document.** It is byte-identical to `cubit scan --json`: `cubit.scan/v0`, two-space indent, trailing newline. There is no second encoding and no field added for the wire.
 - **The token comes from a file.** `--token-file` must name a regular file of mode `0600` or tighter; a looser file is refused before anything is sent. The token is never taken from argv or the environment, never printed, and never part of an error or a log line.
 - **The URL is http or https.** It must carry no user information, no query and no fragment. A path prefix is allowed; the route is appended to it. Plain `http` belongs only on an encrypted link: loopback, a private network, or a tunnel that encrypts the whole connection. Cubit does not add TLS.
+- **No proxy.** The environment's `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` are ignored: the client uses its own transport, so a plain-`http` push never hands the bearer token to a proxy the operator did not choose.
 - **No redirects.** A 3xx answer is a failure and its target is never contacted. Cubit does not follow a redirect that could carry the token to another host.
 - **One attempt, 10 seconds.** There is no retry loop. The deadline covers the call and the answer read.
 - **At most 64 KiB of answer.** Anything longer is a failure; the read stops at the cap.
@@ -32,7 +33,7 @@ Every other answer is a failure that names the HTTP status and, when Vigil sent 
 | 413 | `body_cap` | the body is over Vigil's 4 MiB testimony cap |
 | 400 | `clock_skew`, `schema_major`, `source_unavailable` | refused before the store: a document from the future, an unknown major, or a body the schema refuses |
 
-A failed push from `scan` exits 8, after every other output is written: the scan result is still printed and still valid, and the failure is one line on stderr. A failed push from `serve` is logged and the next scan pushes again.
+A failed push from `scan` exits 8, after every other output is written: the scan result is still printed and still valid, and the failure is one line on stderr. A failed push from `serve` is logged and the next scan pushes again. Only the first failure of a streak is logged, then one line when a push succeeds again, so a long outage does not fill the log.
 
 With `--push` absent, Cubit's output is byte-identical to before.
 
@@ -101,7 +102,7 @@ The block is data, and small on purpose. It carries:
 
 | Case | What the pair pins |
 |---|---|
-| `full` | two roots on one host: a workspace root with its five-shortest list and a cargo home with every cache area |
+| `full` | two roots on one host: a workspace root with its largest workspaces and a cargo home with every cache area |
 | `partial` | a partial root: `success: true` with `partial: true` and its error reason, sizes as lower bounds |
 | `failed-root` | a root that failed and was never measured: `bytes: 0`, `success: false`, no members, beside a healthy root |
 | `unobserved` | `observed: false`: the entry carries the flag and `generated_at` and no `disk` |

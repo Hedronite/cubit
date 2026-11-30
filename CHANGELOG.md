@@ -16,7 +16,7 @@ All notable changes to Cubit. The format follows [Keep a Changelog](https://keep
 
 ### Removed
 
-- The PromQL mapping and its promtool fixture (`testdata/vigil/queries.test.yml`): Vigil no longer asks Prometheus for `cubit_*`.
+- The PromQL mapping, its fixture (`testdata/vigil/queries.test.yml`) and the mapping tests: Vigil no longer asks Prometheus for `cubit_*`. The old hand-built block fixture `testdata/vigil/cubit-block.json` goes with them, replaced by the oracle pairs under `testdata/vigil/<case>/`.
 
 ## v0.1.1
 

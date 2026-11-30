@@ -79,12 +79,18 @@ func New(rawURL, tokenFile string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	// No proxy: the environment's HTTP_PROXY, HTTPS_PROXY and NO_PROXY are
+	// ignored, so a plain-http push never hands the bearer token to a proxy the
+	// operator did not choose. The other defaults (dial, TLS, limits) stay.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
 	return &Client{
 		target: target,
 		token:  token,
 		http: &http.Client{
 			Timeout:       Timeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			Transport:     transport,
 		},
 	}, nil
 }

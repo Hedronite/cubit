@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -329,4 +330,82 @@ func waitFor(within time.Duration, cond func() bool) bool {
 		time.Sleep(2 * time.Millisecond)
 	}
 	return cond()
+}
+
+// TestServeCLIPushesTheDocument runs serve --push through the real command
+// tree: the push hook is wired where the CLI wires it, and the bytes sent are
+// the document's own JSON, not a hand-built body.
+func TestServeCLIPushesTheDocument(t *testing.T) {
+	rec := &pushRecorder{}
+	srv := pushServer(t, rec)
+	done := runServeCLI(t, serveCLIConfig(t), srv.URL)
+	if !waitFor(10*time.Second, func() bool {
+		hits, _, _, _ := rec.state()
+		return hits >= 1
+	}) {
+		t.Fatal("serve never pushed; the push hook is not wired")
+	}
+	checkPushedDocument(t, rec)
+	stopServe(t, done)
+}
+
+// serveCLIConfig is a config with one usable root and the host slug the test
+// receiver expects, written where --config reads it.
+func serveCLIConfig(t *testing.T) string {
+	t.Helper()
+	tree := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tree, "app", "target", "debug"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return writeCfg(t, "apiVersion: cubit.config/v0\nhost: lab\nroots:\n  - {alias: p, path: "+tree+", mode: sccache}\n")
+}
+
+// runServeCLI starts the command tree's serve and returns its exit code.
+func runServeCLI(t *testing.T, cfg, url string) <-chan int {
+	t.Helper()
+	token := writeToken(t, 0o600)
+	done := make(chan int, 1)
+	go func() {
+		code, _, _ := exec(t, "serve", "--config", cfg, "--listen", "127.0.0.1:0",
+			"--push", url, "--token-file", token)
+		done <- code
+	}()
+	return done
+}
+
+// checkPushedDocument proves the request carried the file's token to the route
+// and the body is the scan document's own canonical JSON.
+func checkPushedDocument(t *testing.T, rec *pushRecorder) {
+	t.Helper()
+	_, body, auth, path := rec.state()
+	if path != push.Route || auth != "Bearer "+cliToken {
+		t.Errorf("path %q auth %q", path, auth)
+	}
+	doc, err := scan.Decode(bytes.NewReader(body))
+	if err != nil {
+		t.Fatalf("the pushed body is not a scan document: %v", err)
+	}
+	canonical, err := doc.JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(body, canonical) {
+		t.Error("the pushed bytes are not the document's own JSON")
+	}
+}
+
+// stopServe ends the loop as a supervisor's signal does and wants a clean exit.
+func stopServe(t *testing.T, done <-chan int) {
+	t.Helper()
+	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Errorf("serve exit %d, want 0 on SIGTERM", code)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve did not stop on SIGTERM")
+	}
 }

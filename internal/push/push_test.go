@@ -1,6 +1,7 @@
 package push
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -336,18 +337,28 @@ func TestTokenFileRules(t *testing.T) {
 	}
 }
 
-// The deadline is the documented 10s, and redirects are refused by the client
-// itself, not by a per-call option.
+// The deadline is the documented 10s, the answer cap is 64 KiB, environment
+// proxies are ignored, and redirects are refused by the client itself.
 func TestClientCeilings(t *testing.T) {
 	c := newClient(t, "http://127.0.0.1:1")
 	if c.http.Timeout != 10*time.Second {
 		t.Errorf("timeout %v, want 10s", c.http.Timeout)
+	}
+	if MaxResponseBytes != 64<<10 {
+		t.Errorf("MaxResponseBytes = %d, want 64 KiB", MaxResponseBytes)
 	}
 	if c.http.CheckRedirect == nil {
 		t.Fatal("no redirect policy")
 	}
 	if got := c.http.CheckRedirect(nil, nil); !errors.Is(got, http.ErrUseLastResponse) {
 		t.Errorf("redirect policy %v, want ErrUseLastResponse", got)
+	}
+	tr, ok := c.http.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("transport %T, want *http.Transport", c.http.Transport)
+	}
+	if tr.Proxy != nil {
+		t.Errorf("the transport has a proxy function; the environment's proxy variables must be ignored")
 	}
 }
 
@@ -359,5 +370,86 @@ func TestReceiptIgnoresUnknownMembers(t *testing.T) {
 	srv := serve(t, http.StatusAccepted, answer, rec)
 	if err := newClient(t, srv.URL).Push(context.Background(), pushed); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// An answer over the cap is refused without waiting for the rest: the server
+// sends cap+1 bytes, then holds the connection, and the client returns the
+// over-cap error long before its deadline while the connection closes.
+func TestAnOverCapAnswerIsNotDrained(t *testing.T) {
+	held := make(chan struct{})
+	closed := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write(bytes.Repeat([]byte("x"), MaxResponseBytes+1))
+		w.(http.Flusher).Flush()
+		select {
+		case <-r.Context().Done():
+		case <-held:
+		}
+		close(closed)
+	}))
+	t.Cleanup(func() { close(held); srv.Close() })
+
+	client := newClient(t, srv.URL)
+	start := time.Now()
+	err := client.Push(context.Background(), pushed)
+	elapsed := time.Since(start)
+	var pe *Error
+	if !asPushError(t, err, &pe) || !strings.Contains(pe.Error(), "bytes") {
+		t.Fatalf("%v, want the over-cap error", err)
+	}
+	if elapsed > Timeout/2 {
+		t.Errorf("the push took %v: the rest of an over-cap answer was awaited", elapsed)
+	}
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Error("the connection was not closed after the over-cap answer")
+	}
+}
+
+// The token comes from the file and nowhere else: a variable of every plausible
+// name is set to another value, and the request still carries the file's token.
+func TestTheTokenNeverComesFromTheEnvironment(t *testing.T) {
+	for _, name := range []string{"CUBIT_PUSH_TOKEN", "CUBIT_TOKEN", "VIGIL_TOKEN", "VIGIL_TESTIMONY_TOKEN"} {
+		t.Setenv(name, "environment-token-value")
+	}
+	rec := &recorder{}
+	srv := serve(t, http.StatusAccepted, `{"apiVersion":"vigil.receipt/v0"}`, rec)
+	if err := newClient(t, srv.URL).Push(context.Background(), pushed); err != nil {
+		t.Fatal(err)
+	}
+	if rec.auth != "Bearer "+testToken {
+		t.Errorf("Authorization = %q, want the file's token", rec.auth)
+	}
+	if strings.Contains(rec.auth, "environment-token-value") {
+		t.Error("the token came from the environment")
+	}
+}
+
+// The environment's proxy variables are ignored: a proxy that records every
+// request sees none, and the push still reaches the receiver.
+func TestEnvironmentProxiesAreIgnored(t *testing.T) {
+	proxied := &recorder{}
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxied.record(r)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(proxy.Close)
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("HTTPS_PROXY", proxy.URL)
+	t.Setenv("NO_PROXY", "")
+
+	rec := &recorder{}
+	srv := serve(t, http.StatusAccepted, `{"apiVersion":"vigil.receipt/v0"}`, rec)
+	if err := newClient(t, srv.URL).Push(context.Background(), pushed); err != nil {
+		t.Fatal(err)
+	}
+	if proxied.count() != 0 {
+		t.Errorf("the proxy saw %d requests", proxied.count())
+	}
+	if rec.count() != 1 {
+		t.Errorf("the receiver saw %d requests, want 1", rec.count())
 	}
 }
