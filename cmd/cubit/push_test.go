@@ -22,7 +22,7 @@ import (
 	"github.com/Hedronite/cubit/internal/version"
 )
 
-const cliToken = "tok-cli-9876543210"
+const cliToken = "cli-token-from-file"
 
 func writeToken(t *testing.T, mode os.FileMode) string {
 	t.Helper()

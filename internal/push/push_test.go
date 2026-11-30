@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const testToken = "tok-0123456789"
+const testToken = "test-token-from-file"
 
 func tokenFile(t *testing.T, mode os.FileMode) string {
 	t.Helper()
