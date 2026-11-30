@@ -1,0 +1,57 @@
+{
+  "host": "lab",
+  "observed": true,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "disk": {
+    "roots": [
+      {
+        "alias": "cargo",
+        "mode": "cargo-home",
+        "bytes": 3500000000,
+        "success": true,
+        "partial": false,
+        "top": [],
+        "caches": [
+          {
+            "kind": "cargo-bin",
+            "bytes": 250000000
+          },
+          {
+            "kind": "git-checkouts",
+            "bytes": 1000000000
+          },
+          {
+            "kind": "git-db",
+            "bytes": 1000000000
+          },
+          {
+            "kind": "registry-cache",
+            "bytes": 500000000
+          },
+          {
+            "kind": "registry-index",
+            "bytes": 250000000
+          },
+          {
+            "kind": "registry-src",
+            "bytes": 500000000
+          }
+        ]
+      },
+      {
+        "alias": "shared",
+        "mode": "sccache",
+        "bytes": 2000000000,
+        "success": true,
+        "partial": false,
+        "top": [],
+        "caches": [
+          {
+            "kind": "sccache",
+            "bytes": 2000000000
+          }
+        ]
+      }
+    ]
+  }
+}

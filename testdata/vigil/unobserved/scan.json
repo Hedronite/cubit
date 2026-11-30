@@ -1,0 +1,35 @@
+{
+  "apiVersion": "cubit.scan/v0",
+  "generated_at": "2026-01-15T12:00:00Z",
+  "observed": false,
+  "valid_for": 1800,
+  "declaration": null,
+  "host": "lab",
+  "roots": [
+    {
+      "alias": "missing",
+      "mode": "target-dir",
+      "bytes": 0,
+      "success": false,
+      "partial": false,
+      "error": "root_missing",
+      "duration_seconds": 0,
+      "caps": {
+        "max_files": 2000000,
+        "max_duration_seconds": 30
+      },
+      "profiles_emitted": false,
+      "workspaces": [],
+      "workspaces_found": 0,
+      "workspaces_unlabeled": 0,
+      "workspaces_unlabeled_bytes": 0,
+      "caches": [],
+      "skipped": []
+    }
+  ],
+  "caps": {
+    "max_workers": 8,
+    "depth_guard": 64
+  },
+  "warnings": []
+}

@@ -1,0 +1,5 @@
+# A test placeholder, not a credential. The push tests write this literal to a
+# 0600 file under a temporary directory and then assert that it never reaches
+# an error, a log line or an output. It was replaced with a low-entropy value,
+# but the earlier commit that introduced it stays in this branch's history.
+9c659e8c86ff07d8e7cd9f6a0f7f4c4f7713221c:internal/push/push_test.go:generic-api-key:17

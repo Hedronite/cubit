@@ -39,7 +39,8 @@ type Options struct {
 	Listen func(addr string) (net.Listener, error)
 	// OnListen is called once the listener is open, with its address. For tests.
 	OnListen func(addr string)
-	// OnScan is called after each scan has been folded into the collector. For tests.
+	// OnScan is called after each scan has been folded into the collector. The CLI
+	// wires the Vigil push here; a test may use it to watch the loop.
 	OnScan func(*scan.Document)
 }
 

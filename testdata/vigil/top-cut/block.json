@@ -1,0 +1,39 @@
+{
+  "host": "lab",
+  "observed": true,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "disk": {
+    "roots": [
+      {
+        "alias": "checkout",
+        "mode": "workspace-root",
+        "bytes": 46600000000,
+        "success": true,
+        "partial": false,
+        "top": [
+          {
+            "name": "app-cli",
+            "bytes": 30000000000
+          },
+          {
+            "name": "libs/core",
+            "bytes": 11000000000
+          },
+          {
+            "name": "libs/tie-a",
+            "bytes": 2000000000
+          },
+          {
+            "name": "libs/tie-b",
+            "bytes": 2000000000
+          },
+          {
+            "name": "docs/site",
+            "bytes": 1000000000
+          }
+        ],
+        "caches": []
+      }
+    ]
+  }
+}

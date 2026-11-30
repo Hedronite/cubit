@@ -1,0 +1,65 @@
+{
+  "apiVersion": "cubit.scan/v0",
+  "generated_at": "2026-01-15T12:00:00Z",
+  "observed": true,
+  "valid_for": 1800,
+  "declaration": null,
+  "host": "lab",
+  "roots": [
+    {
+      "alias": "checkout",
+      "mode": "workspace-root",
+      "bytes": 46600000000,
+      "success": true,
+      "partial": false,
+      "last_success_at": "2026-01-15T12:00:00Z",
+      "duration_seconds": 1.25,
+      "caps": {
+        "max_files": 2000000,
+        "max_duration_seconds": 30
+      },
+      "discovery_depth": 3,
+      "profiles_emitted": false,
+      "workspaces": [
+        {
+          "name": "app-cli",
+          "bytes": 30000000000
+        },
+        {
+          "name": "libs/core",
+          "bytes": 11000000000
+        },
+        {
+          "name": "libs/tie-b",
+          "bytes": 2000000000
+        },
+        {
+          "name": "libs/tie-a",
+          "bytes": 2000000000
+        },
+        {
+          "name": "docs/site",
+          "bytes": 1000000000
+        },
+        {
+          "name": "tools/fmt",
+          "bytes": 500000000
+        },
+        {
+          "name": "bench",
+          "bytes": 100000000
+        }
+      ],
+      "workspaces_found": 7,
+      "workspaces_unlabeled": 0,
+      "workspaces_unlabeled_bytes": 0,
+      "caches": [],
+      "skipped": []
+    }
+  ],
+  "caps": {
+    "max_workers": 8,
+    "depth_guard": 64
+  },
+  "warnings": []
+}

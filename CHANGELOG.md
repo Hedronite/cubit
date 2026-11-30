@@ -2,6 +2,22 @@
 
 All notable changes to Cubit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Before 1.0 the three document contracts (`cubit.config/v0`, `cubit.scan/v0`, `cubit.validate/v0`) and the metric names change only by addition.
 
+## Unreleased
+
+### Added
+
+- `cubit scan --push URL --token-file FILE` and `cubit serve --push URL --token-file FILE`: push the `cubit.scan/v0` document, byte-identical to `cubit scan --json`, to Vigil's `POST /v0/testimony/cubit` with `Authorization: Bearer`. `scan` pushes once after the scan, after every other output is written, and exits 8 if the push fails; `serve` pushes after every scan, logs a failure without the token, and keeps scanning.
+- The push client takes its token only from a regular file of mode 0600 or tighter, and only from http or https URLs with no user information, query or fragment. It follows no redirect, makes one attempt with a 10 s deadline, and reads at most 64 KiB of the answer. A 202 carrying a `vigil.receipt/v0` is success; any other answer is an error naming the status and Vigil's `vigil.error/v0` code.
+- `testdata/vigil/<case>/{scan.json,block.json}`: the Vigil `cubit{}` oracle, one host entry per case (`full`, `partial`, `failed-root`, `unobserved`, `top-cut`, `workspace-dropped`, `caches`). A test projects every `scan.json` with a reference projection, compares it with its `block.json`, and validates every `scan.json` as `cubit.scan/v0`.
+
+### Changed
+
+- `docs/vigil.md` is rewritten for push: the transport, the block and its unobserved forms, the fields that never leave Cubit (paths, caps, `valid_for`, `declaration`, workspaces that fail the label pattern, IPv4 addresses and tailnet names). Prometheus is an optional sink; the textfile writer, `/metrics` and the example alert rules are unchanged.
+
+### Removed
+
+- The PromQL mapping, its fixture (`testdata/vigil/queries.test.yml`) and the mapping tests: Vigil no longer asks Prometheus for `cubit_*`. The old hand-built block fixture `testdata/vigil/cubit-block.json` goes with them, replaced by the oracle pairs under `testdata/vigil/<case>/`.
+
 ## v0.1.1
 
 A consumer that validates documents against a pinned copy of the schemas must refresh it before taking this release: the scan document has new fields.

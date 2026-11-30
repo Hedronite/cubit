@@ -1,0 +1,60 @@
+{
+  "apiVersion": "cubit.scan/v0",
+  "generated_at": "2026-01-15T12:00:00Z",
+  "observed": true,
+  "valid_for": 1800,
+  "declaration": null,
+  "host": "build-example",
+  "roots": [
+    {
+      "alias": "target",
+      "mode": "target-dir",
+      "bytes": 8000000000,
+      "success": true,
+      "partial": false,
+      "last_success_at": "2026-01-15T12:00:00Z",
+      "duration_seconds": 1.25,
+      "caps": {
+        "max_files": 2000000,
+        "max_duration_seconds": 30
+      },
+      "profiles_emitted": false,
+      "workspaces": [
+        {
+          "name": "app",
+          "bytes": 8000000000
+        }
+      ],
+      "workspaces_found": 1,
+      "workspaces_unlabeled": 0,
+      "workspaces_unlabeled_bytes": 0,
+      "caches": [],
+      "skipped": []
+    },
+    {
+      "alias": "cache",
+      "mode": "sccache",
+      "bytes": 0,
+      "success": false,
+      "partial": false,
+      "error": "root_missing",
+      "duration_seconds": 0,
+      "caps": {
+        "max_files": 2000000,
+        "max_duration_seconds": 30
+      },
+      "profiles_emitted": false,
+      "workspaces": [],
+      "workspaces_found": 0,
+      "workspaces_unlabeled": 0,
+      "workspaces_unlabeled_bytes": 0,
+      "caches": [],
+      "skipped": []
+    }
+  ],
+  "caps": {
+    "max_workers": 8,
+    "depth_guard": 64
+  },
+  "warnings": []
+}

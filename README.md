@@ -95,13 +95,14 @@ For scripted use: `cubit scan --json` prints the `cubit.scan/v0` document alone 
 | 1 | partial: a scan ran but some bytes went unmeasured (a cap or an unreadable subtree), so sizes are lower bounds, or some roots failed |
 | 2 | nothing usable: every root failed |
 | 3 | usage: a bad flag or argument |
-| 4 | invalid or refused config; for `scan`, a `--textfile-dir` preflight failure. Nothing was scanned |
-| 5 | `serve` refused to start (a non-loopback bind without `--unsafe-listen`, a failed listen, or a textfile preflight failure) |
+| 4 | invalid or refused config; for `scan`, a `--textfile-dir` or `--push` preflight failure. Nothing was scanned |
+| 5 | `serve` refused to start (a non-loopback bind without `--unsafe-listen`, a failed listen, or a textfile or push preflight failure) |
 | 6 | internal error |
 | 7 | `scan --textfile-dir` could not write `cubit.prom` after the scan; the document is still printed |
+| 8 | `scan --push` could not deliver the document to Vigil after every other output was written; the document is still printed |
 | 130, 143 | `scan` interrupted by SIGINT or SIGTERM |
 
-Codes 0 to 2 print the document on stdout; codes 3 to 6 do not. Code 7 prints the document first, then reports the failed write on stderr. `serve` exits 0 on SIGINT or SIGTERM because a stopped exporter is not an error; an interrupted `scan` never produced a result, so it exits 130 or 143.
+Codes 0 to 2 print the document on stdout; codes 3 to 6 do not. Codes 7 and 8 print the document first, then report the failed write or push on stderr. `serve` exits 0 on SIGINT or SIGTERM because a stopped exporter is not an error; an interrupted `scan` never produced a result, so it exits 130 or 143.
 
 ## Serve or cron
 
@@ -114,6 +115,8 @@ Codes 0 to 2 print the document on stdout; codes 3 to 6 do not. Code 7 prints th
 | Example rules | [`examples/rules/cubit.rules.yml`](examples/rules/cubit.rules.yml) | [`examples/rules/cubit-cron.rules.yml`](examples/rules/cubit-cron.rules.yml) |
 
 For continuous disk watching prefer `serve`. Cron mode is for hosts where a daemon is not wanted. In both, Cubit's only write is `cubit.prom`.
+
+Either mode can also push each finished document to Vigil with `--push URL --token-file FILE`: `scan` pushes once after the scan, `serve` after every scan. The body is the bytes `--json` prints, and a failed push from `scan` exits 8 after the document is printed. Prometheus remains an optional sink; see [docs/vigil.md](docs/vigil.md).
 
 ## Run it as an exporter
 
@@ -186,13 +189,13 @@ One directory per project, and each still reads as one workspace to Cubit.
 
 ## What shows up in Vigil
 
-Cubit feeds no screens of its own. Vigil reads the `cubit_*` series through its Prometheus backend and shows a `cubit` block in its per-host summary (a JSON object; the shape is [`testdata/vigil/cubit-block.json`](testdata/vigil/cubit-block.json)), data only, with no status and no severity: per host, each root's alias, mode, bytes, success and partial flags, its five largest workspaces and its cache areas. The mapping is frozen in [docs/vigil.md](docs/vigil.md): each field, the metric it comes from and the PromQL that reads it, the freshness inputs (`cubit_scan_last_success_timestamp_seconds` and node_exporter's `node_textfile_mtime_seconds`) and the workspace label pattern. Tests keep the page, the fixture and the metrics in step. The block itself carries no severity; alerts built on Cubit's series are `severity: warning`, which is YELLOW, never RED.
+Cubit feeds no screens of its own. Vigil takes the document by push (`POST /v0/testimony/cubit`) and shows a `cubit{}` block in its per-host summary, data only, with no status and no severity: per configured host, each root's alias, mode, bytes, success and partial flags, its five largest workspaces and its cache areas. The contract is [docs/vigil.md](docs/vigil.md), with the transport rules and the oracle pairs under [`testdata/vigil/`](testdata/vigil/): one scan document and one host entry per case, checked by a reference projection in a test. Workspace names that fail Cubit's label pattern, IPv4 addresses and tailnet names never leave Cubit. The block carries no severity; alerts built on Cubit's series are `severity: warning`, which is YELLOW, never RED.
 
 ## Links
 
 - [docs/metrics.md](docs/metrics.md) — the metric contract.
 - [docs/cli.md](docs/cli.md) — commands, flags, exit codes.
-- [docs/vigil.md](docs/vigil.md) — which metric and PromQL fills each field Vigil shows.
+- [docs/vigil.md](docs/vigil.md) — how Cubit pushes to Vigil, and which field fills each field of the `cubit{}` block.
 - [docs/config.md](docs/config.md) — the config file, every key and finding code.
 - [docs/refuse-list.md](docs/refuse-list.md) — the built-in refuse list and containment.
 - [docs/performance.md](docs/performance.md) — what a scan costs, and the budgets.

@@ -3,6 +3,11 @@ Human table by default; --json prints cubit.scan/v0 alone on stdout.
 With --textfile-dir DIR, also write cubit.prom (node_exporter
 textfile format) after the scan. The directory must already exist
 and sit outside the refuse list; Cubit never creates it.
+With --push URL --token-file FILE, also send the bytes --json prints to
+Vigil's POST /v0/testimony/cubit, after every other output is written.
+The token comes only from FILE, which must be mode 0600 or tighter. The
+URL must be http or https with no user information, query or fragment;
+one attempt is made and a redirect is never followed.
 The document says how long it stands (valid_for, --valid-for, whole
 seconds) and carries the config's declaration, or null.
 
@@ -12,7 +17,9 @@ Usage:
 Flags:
   -h, --help                help for scan
       --json                print cubit.scan/v0 instead of the human table
+      --push URL            POST the document to URL (Vigil testimony route) after the scan
       --textfile-dir DIR    write cubit.prom into DIR after the scan (node_exporter textfile format)
+      --token-file FILE     read the Vigil token from FILE, mode 0600 or tighter
       --valid-for SECONDS   whole SECONDS the document stands for (valid_for), at least 1 (default 1800)
 
 Global Flags:
