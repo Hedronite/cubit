@@ -113,26 +113,49 @@ func endpoint(raw string) (string, error) {
 	return u.String(), nil
 }
 
-// readToken reads the token by opening the file once, checking the opened file
-// (not a path that could change between a stat and a read), and reading from
-// that descriptor. The open refuses a symlink where the platform can. The
-// messages name the file and its mode, never its contents.
+// readToken reads the token through the platform's opener.
 func readToken(file string) (string, error) {
-	f, err := openToken(file)
+	return readTokenWith(file, openToken)
+}
+
+// readTokenWith reads the token by opening the file once, checking the opened
+// file (not a path that could change between a stat and a read), and reading
+// from that descriptor. The open refuses a symlink and does not block on a FIFO
+// where the platform can. The messages name the file and its mode, never its
+// contents.
+func readTokenWith(file string, open func(string) (*os.File, error)) (string, error) {
+	f, err := open(file)
 	if err != nil {
+		if isSymlink(err) {
+			return "", fmt.Errorf("--token-file %s: is a symlink; pass the token file itself", file)
+		}
 		return "", fmt.Errorf("--token-file %s: %s; create it with the token Vigil issued and mode 0600", file, errReason(err))
 	}
 	defer func() { _ = f.Close() }()
+	if err := checkTokenFile(file, f); err != nil {
+		return "", err
+	}
+	return tokenText(file, f)
+}
+
+// checkTokenFile holds the opened descriptor, not the path, to a regular file of
+// mode 0600 or tighter.
+func checkTokenFile(file string, f *os.File) error {
 	fi, err := f.Stat()
 	if err != nil {
-		return "", fmt.Errorf("--token-file %s: %s", file, errReason(err))
+		return fmt.Errorf("--token-file %s: %s", file, errReason(err))
 	}
 	if !fi.Mode().IsRegular() {
-		return "", fmt.Errorf("--token-file %s: not a regular file; pass the file that holds the token", file)
+		return fmt.Errorf("--token-file %s: not a regular file; pass the file that holds the token", file)
 	}
 	if perm := fi.Mode().Perm(); perm&^0o600 != 0 {
-		return "", fmt.Errorf("--token-file %s: mode %04o is looser than 0600, so another user could read the token; restrict it, for example chmod 600 %s", file, perm, file)
+		return fmt.Errorf("--token-file %s: mode %04o is looser than 0600, so another user could read the token; restrict it, for example chmod 600 %s", file, perm, file)
 	}
+	return nil
+}
+
+// tokenText reads one token from the descriptor, bounded and character-checked.
+func tokenText(file string, f *os.File) (string, error) {
 	b, err := io.ReadAll(io.LimitReader(f, maxTokenBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("--token-file %s: %s", file, errReason(err))

@@ -14,7 +14,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Hedronite/cubit/internal/config"
-	"github.com/Hedronite/cubit/internal/push"
 	"github.com/Hedronite/cubit/internal/report"
 	"github.com/Hedronite/cubit/internal/scan"
 	"github.com/Hedronite/cubit/internal/serve"
@@ -167,36 +166,14 @@ The document says how long it stands (valid_for, --valid-for, whole
 seconds) and carries the config's declaration, or null.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if validFor < 1 {
-				return usageErr("--valid-for must be a whole number of seconds, at least 1")
-			}
-			pusher, err := pushClient(pushURL, tokenFile, exitConfig)
+			setup, err := prepareScan(*configFile, stderr, validFor, textfileDir, pushURL, tokenFile)
 			if err != nil {
 				return err
 			}
-			cfg, _, err := load(*configFile, stderr, false)
-			if err != nil {
-				return err
-			}
-			spec, err := scan.FromConfig(cfg, home())
-			if err != nil {
-				return &exitError{exitConfig, err.Error()}
-			}
-			spec.ValidFor = validFor
-			if pusher != nil {
-				if err := push.CheckHost(spec.Host); err != nil {
-					return &exitError{exitConfig, err.Error()}
-				}
-			}
-			tw, err := openTextfile(textfileDir, spec, exitConfig)
-			if err != nil {
-				return err
-			}
-			defer closeTextfile(tw)
-			textfileWarnings(stderr, textfileDir, tw)
+			defer closeTextfile(setup.textfile)
 			ctx, which, stop := watchSignals(context.Background())
 			defer stop()
-			doc, err := scan.Scan(ctx, spec, scan.Env{})
+			doc, err := scan.Scan(ctx, setup.spec, scan.Env{})
 			if err != nil {
 				if sig := which(); sig != nil {
 					return &exitError{exitForSignal(sig), "interrupted"}
@@ -205,18 +182,8 @@ seconds) and carries the config's declaration, or null.`,
 			}
 			// The file is written before the result is printed, so a failure shows
 			// first on stderr, and the document on stdout stays whole either way.
-			writeFailed := false
-			if tw != nil {
-				body, err := oneShotMetrics(spec, doc)
-				if err == nil {
-					err = tw.Write(body)
-				}
-				if err != nil {
-					writeFailed = true
-					fmt.Fprintf(stderr, "cubit: %s\n", writeFailure(textfileDir, err))
-				}
-			}
-			code, err := finishScan(ctx, stdout, stderr, doc, asJSON, *configFile, pusher, writeFailed)
+			writeFailed := writeScanTextfile(setup.textfile, setup.spec, doc, textfileDir, stderr)
+			code, err := finishScan(ctx, stdout, stderr, doc, asJSON, *configFile, setup.pusher, writeFailed)
 			if err != nil {
 				return &exitError{exitInternal, err.Error()}
 			}
@@ -333,10 +300,6 @@ loopback address; anything wider requires --unsafe-listen, which logs
 one warning with the bound address.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			pusher, err := pushClient(pushURL, tokenFile, exitServe)
-			if err != nil {
-				return err
-			}
 			lvl, err := parseLevel(level)
 			if err != nil {
 				return usageErr("%v", err)
@@ -349,10 +312,9 @@ one warning with the bound address.`,
 			if err != nil {
 				return &exitError{exitConfig, err.Error()}
 			}
-			if pusher != nil {
-				if err := push.CheckHost(spec.Host); err != nil {
-					return &exitError{exitServe, err.Error()}
-				}
+			pusher, err := pushClient(pushURL, tokenFile, spec.Host, exitServe)
+			if err != nil {
+				return err
 			}
 			tw, err := openTextfile(textfileDir, spec, exitServe)
 			if err != nil {

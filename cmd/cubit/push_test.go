@@ -430,7 +430,7 @@ func TestPushNeedsAVigilSlugHost(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			args := append(append([]string{}, c.args...), "--push", srv.URL, "--token-file", token)
-			code, out, _ := exec(t, args...)
+			code, out, _ := execWithin(t, 10*time.Second, args...)
 			if code != c.code || out != "" {
 				t.Fatalf("exit %d stdout %q, want %d", code, out, c.code)
 			}
@@ -438,5 +438,27 @@ func TestPushNeedsAVigilSlugHost(t *testing.T) {
 				t.Fatalf("%d requests reached the wire", hits)
 			}
 		})
+	}
+}
+
+// execWithin runs the command tree and fails if it has not returned in time.
+func execWithin(t *testing.T, within time.Duration, args ...string) (int, string, string) {
+	t.Helper()
+	type result struct {
+		code int
+		out  string
+		err  string
+	}
+	done := make(chan result, 1)
+	go func() {
+		code, out, errOut := exec(t, args...)
+		done <- result{code, out, errOut}
+	}()
+	select {
+	case got := <-done:
+		return got.code, got.out, got.err
+	case <-time.After(within):
+		t.Fatalf("%v did not return in %v", args, within)
+		return 0, "", ""
 	}
 }

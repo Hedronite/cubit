@@ -15,7 +15,7 @@ func TestThePackageNeverReadsTheEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pattern := regexp.MustCompile(`\bos\.(Getenv|LookupEnv|Environ)\b`)
+	pattern := regexp.MustCompile(`\b(os|syscall)\.(Getenv|LookupEnv|Environ)\b`)
 	for _, file := range files {
 		if strings.HasSuffix(file, "_test.go") {
 			continue
