@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Hedronite/cubit/internal/config"
+	"github.com/Hedronite/cubit/internal/push"
 	"github.com/Hedronite/cubit/internal/report"
 	"github.com/Hedronite/cubit/internal/scan"
 	"github.com/Hedronite/cubit/internal/serve"
@@ -182,6 +183,11 @@ seconds) and carries the config's declaration, or null.`,
 				return &exitError{exitConfig, err.Error()}
 			}
 			spec.ValidFor = validFor
+			if pusher != nil {
+				if err := push.CheckHost(spec.Host); err != nil {
+					return &exitError{exitConfig, err.Error()}
+				}
+			}
 			tw, err := openTextfile(textfileDir, spec, exitConfig)
 			if err != nil {
 				return err
@@ -342,6 +348,11 @@ one warning with the bound address.`,
 			spec, err := scan.FromConfig(cfg, home())
 			if err != nil {
 				return &exitError{exitConfig, err.Error()}
+			}
+			if pusher != nil {
+				if err := push.CheckHost(spec.Host); err != nil {
+					return &exitError{exitServe, err.Error()}
+				}
 			}
 			tw, err := openTextfile(textfileDir, spec, exitServe)
 			if err != nil {

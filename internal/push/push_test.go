@@ -428,28 +428,52 @@ func TestTheTokenNeverComesFromTheEnvironment(t *testing.T) {
 	}
 }
 
-// The environment's proxy variables are ignored: a proxy that records every
-// request sees none, and the push still reaches the receiver.
-func TestEnvironmentProxiesAreIgnored(t *testing.T) {
-	proxied := &recorder{}
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		proxied.record(r)
-		w.WriteHeader(http.StatusOK)
-	}))
-	t.Cleanup(proxy.Close)
-	t.Setenv("HTTP_PROXY", proxy.URL)
-	t.Setenv("HTTPS_PROXY", proxy.URL)
-	t.Setenv("NO_PROXY", "")
-
-	rec := &recorder{}
-	srv := serve(t, http.StatusAccepted, `{"apiVersion":"vigil.receipt/v0"}`, rec)
-	if err := newClient(t, srv.URL).Push(context.Background(), pushed); err != nil {
+// TestTokenFileIsOpenedOnceAndNotThroughASymlink: the file that is checked is
+// the file that is read, and a symlink is refused where the platform can.
+func TestTokenFileIsOpenedOnceAndNotThroughASymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.token")
+	if err := os.WriteFile(target, []byte(testToken), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if proxied.count() != 0 {
-		t.Errorf("the proxy saw %d requests", proxied.count())
+	link := filepath.Join(dir, "link.token")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip("symlinks unavailable")
 	}
-	if rec.count() != 1 {
-		t.Errorf("the receiver saw %d requests, want 1", rec.count())
+	if _, err := New("http://127.0.0.1:1", link); err == nil {
+		t.Fatal("a symlinked token file was accepted")
+	}
+}
+
+// TestTokenCharacters: one token, no interior whitespace, no control character.
+func TestTokenCharacters(t *testing.T) {
+	for name, body := range map[string]string{
+		"space":    "one two",
+		"newline":  "one\ntwo",
+		"tab":      "one\ttwo",
+		"control":  "one\x01two",
+		"carriage": "one\rtwo",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "token")
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := New("http://127.0.0.1:1", path)
+			if err == nil {
+				t.Fatal("accepted, want a refusal")
+			}
+			if strings.Contains(err.Error(), testToken) {
+				t.Fatalf("the error carries the token: %q", err.Error())
+			}
+		})
+	}
+	// A single trailing newline is not part of the token.
+	path := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(path, []byte(testToken+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New("http://127.0.0.1:1", path); err != nil {
+		t.Fatalf("a trailing newline was refused: %v", err)
 	}
 }

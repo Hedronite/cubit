@@ -409,3 +409,34 @@ func stopServe(t *testing.T, done <-chan int) {
 		t.Fatal("serve did not stop on SIGTERM")
 	}
 }
+
+// TestPushNeedsAVigilSlugHost: a push with no host or a host Vigil cannot spell
+// is refused at preflight, before the scan and before any request.
+func TestPushNeedsAVigilSlugHost(t *testing.T) {
+	tree := t.TempDir()
+	noHost := writeCfg(t, "apiVersion: cubit.config/v0\nroots:\n  - {alias: p, path: "+tree+", mode: sccache}\n")
+	badHost := writeCfg(t, "apiVersion: cubit.config/v0\nhost: 9lab\nroots:\n  - {alias: p, path: "+tree+", mode: sccache}\n")
+	rec := &pushRecorder{}
+	srv := pushServer(t, rec)
+	token := writeToken(t, 0o600)
+	for name, c := range map[string]struct {
+		args []string
+		code int
+	}{
+		"scan without host":     {[]string{"scan", "--config", noHost}, 4},
+		"scan with a bad host":  {[]string{"scan", "--config", badHost}, 4},
+		"serve without host":    {[]string{"serve", "--config", noHost, "--listen", "127.0.0.1:0"}, 5},
+		"serve with a bad host": {[]string{"serve", "--config", badHost, "--listen", "127.0.0.1:0"}, 5},
+	} {
+		t.Run(name, func(t *testing.T) {
+			args := append(append([]string{}, c.args...), "--push", srv.URL, "--token-file", token)
+			code, out, _ := exec(t, args...)
+			if code != c.code || out != "" {
+				t.Fatalf("exit %d stdout %q, want %d", code, out, c.code)
+			}
+			if hits, _, _, _ := rec.state(); hits != 0 {
+				t.Fatalf("%d requests reached the wire", hits)
+			}
+		})
+	}
+}

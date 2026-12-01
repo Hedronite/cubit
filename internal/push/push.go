@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Route is the testimony path a push is POSTed to.
@@ -36,6 +37,9 @@ const MaxResponseBytes = 64 << 10
 
 // Timeout bounds one attempt: the call and the answer read together.
 const Timeout = 10 * time.Second
+
+// maxTokenBytes bounds the token file read.
+const maxTokenBytes = 4096
 
 // Error is a push that did not complete. Status is the HTTP status of the
 // answer, or zero when none was read. Code is Vigil's error code when the
@@ -109,12 +113,19 @@ func endpoint(raw string) (string, error) {
 	return u.String(), nil
 }
 
-// readToken reads the token from a regular file of mode 0600 or tighter. The
+// readToken reads the token by opening the file once, checking the opened file
+// (not a path that could change between a stat and a read), and reading from
+// that descriptor. The open refuses a symlink where the platform can. The
 // messages name the file and its mode, never its contents.
 func readToken(file string) (string, error) {
-	fi, err := os.Stat(file)
+	f, err := openToken(file)
 	if err != nil {
 		return "", fmt.Errorf("--token-file %s: %s; create it with the token Vigil issued and mode 0600", file, errReason(err))
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return "", fmt.Errorf("--token-file %s: %s", file, errReason(err))
 	}
 	if !fi.Mode().IsRegular() {
 		return "", fmt.Errorf("--token-file %s: not a regular file; pass the file that holds the token", file)
@@ -122,15 +133,37 @@ func readToken(file string) (string, error) {
 	if perm := fi.Mode().Perm(); perm&^0o600 != 0 {
 		return "", fmt.Errorf("--token-file %s: mode %04o is looser than 0600, so another user could read the token; restrict it, for example chmod 600 %s", file, perm, file)
 	}
-	b, err := os.ReadFile(file) //nolint:gosec // the operator names the token file
+	b, err := io.ReadAll(io.LimitReader(f, maxTokenBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("--token-file %s: %s", file, errReason(err))
+	}
+	if len(b) > maxTokenBytes {
+		return "", fmt.Errorf("--token-file %s: over %d bytes; write one token, not a list", file, maxTokenBytes)
 	}
 	token := strings.TrimSpace(string(b))
 	if token == "" {
 		return "", fmt.Errorf("--token-file %s: empty; write the token Vigil issued for this host", file)
 	}
+	if strings.IndexFunc(token, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+		return "", fmt.Errorf("--token-file %s: the token has whitespace or control characters; write one token with no spaces", file)
+	}
 	return token, nil
+}
+
+// hostSlug is Vigil's host slug pattern.
+var hostSlug = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// CheckHost refuses a push when the document's host is unset or is not a Vigil
+// slug. Vigil files testimony by that slug, so a host Cubit cannot spell is a
+// configuration error rather than a push that would be refused one attempt later.
+func CheckHost(host string) error {
+	if host == "" {
+		return errors.New("--push needs a host in the config: set host: to this machine's Vigil slug")
+	}
+	if !hostSlug.MatchString(host) {
+		return errors.New("the config host is not a Vigil slug (^[a-z][a-z0-9-]{0,31}$): use lowercase letters, digits and hyphens, starting with a letter")
+	}
+	return nil
 }
 
 func errReason(err error) string {

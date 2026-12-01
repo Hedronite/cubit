@@ -335,7 +335,7 @@ func tfConfig(t *testing.T) (cfg, tree string) {
 	os.MkdirAll(filepath.Join(tree, "app", "target", "debug"), 0o755)
 	os.WriteFile(filepath.Join(tree, "app", "Cargo.toml"), []byte("x"), 0o644)
 	os.WriteFile(filepath.Join(tree, "app", "target", "debug", "f"), make([]byte, 50000), 0o644)
-	return writeCfg(t, "apiVersion: cubit.config/v0\nroots:\n  - {alias: p, path: "+tree+", mode: workspace-root}\n  - {alias: gone, path: "+tree+"-missing, mode: sccache}\n"), tree
+	return writeCfg(t, "apiVersion: cubit.config/v0\nhost: lab\nroots:\n  - {alias: p, path: "+tree+", mode: workspace-root}\n  - {alias: gone, path: "+tree+"-missing, mode: sccache}\n"), tree
 }
 
 func TestScanWritesTheTextfileAndStillPrintsTheDocument(t *testing.T) {
