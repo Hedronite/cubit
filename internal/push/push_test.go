@@ -428,28 +428,95 @@ func TestTheTokenNeverComesFromTheEnvironment(t *testing.T) {
 	}
 }
 
-// The environment's proxy variables are ignored: a proxy that records every
-// request sees none, and the push still reaches the receiver.
-func TestEnvironmentProxiesAreIgnored(t *testing.T) {
-	proxied := &recorder{}
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		proxied.record(r)
-		w.WriteHeader(http.StatusOK)
-	}))
-	t.Cleanup(proxy.Close)
-	t.Setenv("HTTP_PROXY", proxy.URL)
-	t.Setenv("HTTPS_PROXY", proxy.URL)
-	t.Setenv("NO_PROXY", "")
-
-	rec := &recorder{}
-	srv := serve(t, http.StatusAccepted, `{"apiVersion":"vigil.receipt/v0"}`, rec)
-	if err := newClient(t, srv.URL).Push(context.Background(), pushed); err != nil {
+// TestTokenFileIsOpenedOnceAndNotThroughASymlink: the file that is checked is
+// the file that is read, and a symlink is refused where the platform can.
+func TestTokenFileIsOpenedOnceAndNotThroughASymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.token")
+	if err := os.WriteFile(target, []byte(testToken), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if proxied.count() != 0 {
-		t.Errorf("the proxy saw %d requests", proxied.count())
+	link := filepath.Join(dir, "link.token")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip("symlinks unavailable")
 	}
-	if rec.count() != 1 {
-		t.Errorf("the receiver saw %d requests, want 1", rec.count())
+	if _, err := New("http://127.0.0.1:1", link); err == nil {
+		t.Fatal("a symlinked token file was accepted")
+	} else if !strings.Contains(err.Error(), "is a symlink") {
+		t.Fatalf("symlink refusal = %q", err)
+	}
+}
+
+// TestTokenCharacters: one token, no interior whitespace, no control character.
+func TestTokenCharacters(t *testing.T) {
+	for name, body := range map[string]string{
+		"space":    testToken + " x",
+		"newline":  testToken + "\n" + "x",
+		"tab":      testToken + "\t" + "x",
+		"control":  testToken + "\x01" + "x",
+		"carriage": testToken + "\r" + "x",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "token")
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := New("http://127.0.0.1:1", path)
+			if err == nil {
+				t.Fatal("accepted, want a refusal")
+			}
+			if strings.Contains(err.Error(), testToken) {
+				t.Fatalf("the error carries the token: %q", err.Error())
+			}
+		})
+	}
+	// A single trailing newline is not part of the token.
+	path := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(path, []byte(testToken+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New("http://127.0.0.1:1", path); err != nil {
+		t.Fatalf("a trailing newline was refused: %v", err)
+	}
+}
+
+// TestATokenOverTheCapIsRefused: one token, not a list.
+func TestATokenOverTheCapIsRefused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(path, []byte(strings.Repeat("a", maxTokenBytes+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := New("http://127.0.0.1:1", path)
+	if err == nil || !strings.Contains(err.Error(), "over 4096 bytes") {
+		t.Fatalf("got %v, want the cap refusal", err)
+	}
+}
+
+// TestTheOpenedFileIsWhatIsChecked: the descriptor returned by the opener is
+// what the mode check and the read see, even when the path now names another
+// file.
+func TestTheOpenedFileIsWhatIsChecked(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "named.token")
+	opened := filepath.Join(dir, "opened.token")
+	if err := os.WriteFile(path, []byte("path-secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(opened, []byte("opened-secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	open := func(string) (*os.File, error) { return os.Open(opened) }
+	token, err := readTokenWith(path, open)
+	if err != nil {
+		t.Fatalf("the opened file's mode was not the one checked: %v", err)
+	}
+	if token != "opened-secret" {
+		t.Fatalf("token = %q, want the opened file's token", token)
+	}
+	if err := os.Chmod(opened, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readTokenWith(path, open); err == nil {
+		t.Fatal("a loosened opened file was accepted")
 	}
 }

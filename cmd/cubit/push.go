@@ -39,7 +39,7 @@ func pushAfterScan(ctx context.Context, c *push.Client, log *slog.Logger) func(*
 // pushClient checks that the two flags are given together and builds the
 // client, with the exit code the caller chose for a bad URL or token file. No
 // URL means no client and no change in behaviour.
-func pushClient(pushURL, tokenFile string, code int) (*push.Client, error) {
+func pushClient(pushURL, tokenFile, host string, code int) (*push.Client, error) {
 	if (pushURL == "") != (tokenFile == "") {
 		return nil, usageErr("--push and --token-file go together: give both, or neither")
 	}
@@ -48,6 +48,9 @@ func pushClient(pushURL, tokenFile string, code int) (*push.Client, error) {
 	}
 	c, err := push.New(pushURL, tokenFile)
 	if err != nil {
+		return nil, &exitError{code, err.Error()}
+	}
+	if err := push.CheckHost(host); err != nil {
 		return nil, &exitError{code, err.Error()}
 	}
 	return c, nil
