@@ -520,3 +520,15 @@ func TestTheOpenedFileIsWhatIsChecked(t *testing.T) {
 		t.Fatal("a loosened opened file was accepted")
 	}
 }
+
+// TestCheckHostLength: Vigil caps a Cubit push host at 26 characters, so
+// "cubit-" plus the host still fits a summary subject slug.
+func TestCheckHostLength(t *testing.T) {
+	host := func(n int) string { return "a" + strings.Repeat("b", n-1) }
+	if err := CheckHost(host(26)); err != nil {
+		t.Fatalf("26 characters refused: %v", err)
+	}
+	if err := CheckHost(host(27)); err == nil {
+		t.Fatal("27 characters accepted")
+	}
+}

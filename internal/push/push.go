@@ -173,8 +173,9 @@ func tokenText(file string, f *os.File) (string, error) {
 	return token, nil
 }
 
-// hostSlug is Vigil's host slug pattern.
-var hostSlug = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+// hostSlug is Vigil's cap for a Cubit push host: a drift witness is
+// "cubit-" plus the host, and a summary subject slug is 32 characters.
+var hostSlug = regexp.MustCompile(`^[a-z][a-z0-9-]{0,25}$`)
 
 // CheckHost refuses a push when the document's host is unset or is not a Vigil
 // slug. Vigil files testimony by that slug, so a host Cubit cannot spell is a
@@ -184,7 +185,7 @@ func CheckHost(host string) error {
 		return errors.New("--push needs a host in the config: set host: to this machine's Vigil slug")
 	}
 	if !hostSlug.MatchString(host) {
-		return errors.New("the config host is not a Vigil slug (^[a-z][a-z0-9-]{0,31}$): use lowercase letters, digits and hyphens, starting with a letter")
+		return errors.New("the config host is not a Vigil push host slug (^[a-z][a-z0-9-]{0,25}$, at most 26 characters): use lowercase letters, digits and hyphens, starting with a letter")
 	}
 	return nil
 }
