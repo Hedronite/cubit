@@ -110,5 +110,5 @@ The block is data, and small on purpose. It carries:
 | `unobserved` | `observed: false`: the entry carries the flag and `generated_at` and no `disk` |
 | `top-cut` | seven workspaces in a root: `top` holds five, biggest first, with a tie cut by name |
 | `workspace-dropped` | a workspace label shaped like an IPv4 address and one ending in the tailnet suffix: both in the document, neither in the block |
-| `workspace-segment` | an address-shaped or tailnet segment in the first, a middle and the last place of a label, and a quad shape that is no address: all dropped; `v1.2.3/build` and `libs/ts.net` kept |
+| `workspace-segment` | an address-shaped or tailnet segment in the first, a middle and the last place of a label, and a quad shape that is no address: all dropped. Kept: the numeric near misses `192.0.2.1000/build` (a run of four digits), `build/192.0.2.5.6` (five runs) and `1.2.3/build` (three runs), and `v1.2.3/build` and `libs/ts.net` |
 | `caches` | two cache roots: `caches` sorted by kind and `top` empty |

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -269,10 +270,12 @@ func workspaceDroppedDoc() *scan.Document {
 
 // workspaceSegmentDoc puts an address shape and a tailnet name in the first, a
 // middle and the last segment of a label. The dropped labels are the biggest,
-// so any one that leaked would lead top. The kept ones are the near misses.
+// so any one that leaked would lead top. The kept ones are the near misses,
+// five of them so top holds every one: three numbers, a run of four digits,
+// five runs and only three among them, are not the quad shape.
 func workspaceSegmentDoc() *scan.Document {
 	host := "host.example" + tailnetSuffix
-	return oracleDoc("lab", true, okRoot("checkout", "workspace-root", 97_000_000_000, []scan.Workspace{
+	return oracleDoc("lab", true, okRoot("checkout", "workspace-root", 109_000_000_000, []scan.Workspace{
 		work("192.0.2.5/build", 19_000_000_000),
 		work("build/192.0.2.7/debug", 18_000_000_000),
 		work("build/192.0.2.9", 17_000_000_000),
@@ -280,7 +283,10 @@ func workspaceSegmentDoc() *scan.Document {
 		work(host+"/build", 9_000_000_000),
 		work("libs/"+host+"/out", 8_000_000_000),
 		work("build/"+host, 7_000_000_000),
-		work("v1.2.3/build", 2_000_000_000),
+		work("v1.2.3/build", 5_000_000_000),
+		work("192.0.2.1000/build", 4_000_000_000),
+		work("build/192.0.2.5.6", 3_000_000_000),
+		work("1.2.3/build", 2_000_000_000),
 		work("libs/ts.net", 1_000_000_000),
 	}, noCaches()))
 }
@@ -490,18 +496,23 @@ func checkFullEntryIsOneHost(t *testing.T) {
 
 // A name that fails the pattern, an address and a tailnet name, whole or as one
 // segment, are dropped even when a document somehow carries them; the rest is
-// kept.
+// kept, numbers that are not quite the quad shape among them.
 func TestProjectionDropsNamesThatMustNotLeave(t *testing.T) {
 	d := oracleDoc("lab", true, okRoot("checkout", "workspace-root", 10, []scan.Workspace{
 		work("keep", 1), work("Bad Name", 2), work("UPPER", 3), work("192.0.2.7", 4),
 		work("edge"+tailnetSuffix, 5), work(".", 6), work("..", 7), work(strings.Repeat("a", 65), 8),
 		work("keep/../keep", 9), work("keep/192.0.2.7", 10), work("edge"+tailnetSuffix+"/keep", 11),
 		work("192.0.2.999", 12),
+		work("192.0.2.1000/keep", 15), work("keep/192.0.2.5.6", 14), work("1.2.3/keep", 13),
 	}, noCaches()))
 	d.Observed = true
-	top := project(d).Disk.Roots[0].Top
-	if len(top) != 1 || top[0].Name != "keep" {
-		t.Errorf("top = %+v, want only the exportable name", top)
+	var kept []string
+	for _, entry := range project(d).Disk.Roots[0].Top {
+		kept = append(kept, entry.Name)
+	}
+	want := []string{"192.0.2.1000/keep", "keep/192.0.2.5.6", "1.2.3/keep", "keep"}
+	if !slices.Equal(kept, want) {
+		t.Errorf("top = %q, want only the exportable names %q", kept, want)
 	}
 }
 

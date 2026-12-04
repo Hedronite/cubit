@@ -7,12 +7,24 @@
       {
         "alias": "checkout",
         "mode": "workspace-root",
-        "bytes": 97000000000,
+        "bytes": 109000000000,
         "success": true,
         "partial": false,
         "top": [
           {
             "name": "v1.2.3/build",
+            "bytes": 5000000000
+          },
+          {
+            "name": "192.0.2.1000/build",
+            "bytes": 4000000000
+          },
+          {
+            "name": "build/192.0.2.5.6",
+            "bytes": 3000000000
+          },
+          {
+            "name": "1.2.3/build",
             "bytes": 2000000000
           },
           {
