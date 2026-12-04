@@ -94,7 +94,7 @@ The block is data, and small on purpose. It carries:
 
 - **No status and no severity.** Whether the data is stale or how bad it is belongs to Vigil's own sources row and to nobody's verdict; Cubit's warning rules stay in Prometheus, where they were.
 - **No paths.** The scan document has no absolute path in it: `alias` is a config slug and a workspace name is a relative label. The projection still re-checks every name against Cubit's pattern (`^[a-z0-9._-]+(/[a-z0-9._-]+)*$`, at most 64 bytes, no `.` or `..` segment) and drops any name that fails it. A slash inside a name is legal, so a validator uses the pattern, not a ban on `/`.
-- **No addresses, and no tailnet names.** A workspace label shaped like an IPv4 address, or ending in the tailnet suffix (`.ts.net`), is dropped. Both are legal labels to Cubit and neither may leave it. The `workspace-dropped` pair shows it: the root's `bytes` still counts them, and `top` does not name them.
+- **No addresses, and no tailnet names.** A workspace label is split at `/`, and it is dropped when any segment is shaped like an IPv4 address (`^([0-9]{1,3}\.){3}[0-9]{1,3}$`) or ends in the tailnet suffix (`.ts.net`). The first rule is a shape, not an address parser: a segment with a leading zero or a number over 255 is dropped too. The whole label goes, never only the segment. Such labels are legal to Cubit and none may leave it. The `workspace-dropped` pair shows a label that is one such segment and the `workspace-segment` pair shows one in the first, a middle and the last segment, with the near misses that stay: the root's `bytes` still counts what is dropped, and `top` does not name it.
 - **No caps, no `valid_for`, no `declaration`.** They are freshness and budget inputs for Vigil's sources row, not block fields. `generated_at` is the only time carried.
 - **No profile split, skip counts, durations or error reasons.** They are in the metrics and the document for whoever needs them; the block stays small.
 
@@ -110,4 +110,5 @@ The block is data, and small on purpose. It carries:
 | `unobserved` | `observed: false`: the entry carries the flag and `generated_at` and no `disk` |
 | `top-cut` | seven workspaces in a root: `top` holds five, biggest first, with a tie cut by name |
 | `workspace-dropped` | a workspace label shaped like an IPv4 address and one ending in the tailnet suffix: both in the document, neither in the block |
+| `workspace-segment` | an address-shaped or tailnet segment in the first, a middle and the last place of a label, and a quad shape that is no address: all dropped. Kept: the numeric near misses `192.0.2.1000/build` (a run of four digits), `build/192.0.2.5.6` (five runs) and `1.2.3/build` (three runs), and `v1.2.3/build` and `libs/ts.net` |
 | `caches` | two cache roots: `caches` sorted by kind and `top` empty |

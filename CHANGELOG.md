@@ -14,6 +14,8 @@ All notable changes to Cubit. The format follows [Keep a Changelog](https://keep
 
 - `docs/vigil.md` is rewritten for push: the transport, the block and its unobserved forms, the fields that never leave Cubit (paths, caps, `valid_for`, `declaration`, workspaces that fail the label pattern, IPv4 addresses and tailnet names). Prometheus is an optional sink; the textfile writer, `/metrics` and the example alert rules are unchanged.
 
+- The Vigil projection drops a workspace label when any `/`-separated segment is shaped like an IPv4 address or ends in `.ts.net`, not only when the whole label does. The reference projection, `docs/vigil.md` and a new oracle pair, `testdata/vigil/workspace-segment`, carry the rule; the earlier pairs are unchanged. Cubit's own output (`--json`, `--push`, `--textfile-dir`, `/metrics`) is unchanged.
+
 ### Removed
 
 - The PromQL mapping, its fixture (`testdata/vigil/queries.test.yml`) and the mapping tests: Vigil no longer asks Prometheus for `cubit_*`. The old hand-built block fixture `testdata/vigil/cubit-block.json` goes with them, replaced by the oracle pairs under `testdata/vigil/<case>/`.

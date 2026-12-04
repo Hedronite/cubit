@@ -1,0 +1,85 @@
+{
+  "apiVersion": "cubit.scan/v0",
+  "generated_at": "2026-01-15T12:00:00Z",
+  "observed": true,
+  "valid_for": 1800,
+  "declaration": null,
+  "host": "lab",
+  "roots": [
+    {
+      "alias": "checkout",
+      "mode": "workspace-root",
+      "bytes": 109000000000,
+      "success": true,
+      "partial": false,
+      "last_success_at": "2026-01-15T12:00:00Z",
+      "duration_seconds": 1.25,
+      "caps": {
+        "max_files": 2000000,
+        "max_duration_seconds": 30
+      },
+      "discovery_depth": 3,
+      "profiles_emitted": false,
+      "workspaces": [
+        {
+          "name": "192.0.2.5/build",
+          "bytes": 19000000000
+        },
+        {
+          "name": "build/192.0.2.7/debug",
+          "bytes": 18000000000
+        },
+        {
+          "name": "build/192.0.2.9",
+          "bytes": 17000000000
+        },
+        {
+          "name": "192.0.2.999/build",
+          "bytes": 16000000000
+        },
+        {
+          "name": "host.example\u002ets\u002enet/build",
+          "bytes": 9000000000
+        },
+        {
+          "name": "libs/host.example\u002ets\u002enet/out",
+          "bytes": 8000000000
+        },
+        {
+          "name": "build/host.example\u002ets\u002enet",
+          "bytes": 7000000000
+        },
+        {
+          "name": "v1.2.3/build",
+          "bytes": 5000000000
+        },
+        {
+          "name": "192.0.2.1000/build",
+          "bytes": 4000000000
+        },
+        {
+          "name": "build/192.0.2.5.6",
+          "bytes": 3000000000
+        },
+        {
+          "name": "1.2.3/build",
+          "bytes": 2000000000
+        },
+        {
+          "name": "libs/ts.net",
+          "bytes": 1000000000
+        }
+      ],
+      "workspaces_found": 12,
+      "workspaces_unlabeled": 0,
+      "workspaces_unlabeled_bytes": 0,
+      "caches": [],
+      "skipped": []
+    }
+  ],
+  "caps": {
+    "max_workers": 8,
+    "depth_guard": 64
+  },
+  "warnings": []
+}
