@@ -3,7 +3,6 @@ package collect
 import (
 	"bytes"
 	"encoding/json"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -34,6 +33,7 @@ var oracleCases = []string{
 	"unobserved",
 	"top-cut",
 	"workspace-dropped",
+	"workspace-segment",
 	"caches",
 }
 
@@ -46,6 +46,11 @@ const topEntries = 5
 var tailnetSuffix = ".ts" + ".net"
 
 var workspacePattern = regexp.MustCompile(`^[a-z0-9._-]+(/[a-z0-9._-]+)*$`)
+
+// quadShape is what counts as shaped like an IPv4 address: four runs of one to
+// three digits. It is a shape and not a parser, so a leading zero or a run over
+// 255 is dropped too.
+var quadShape = regexp.MustCompile(`^([0-9]{1,3}\.){3}[0-9]{1,3}$`)
 
 // The block, exactly as Vigil's summary schema will carry it under
 // cubit{hosts:[...]}: one host entry per document.
@@ -136,22 +141,28 @@ func cachesOf(cs []scan.Cache) []cacheBlock {
 }
 
 // exportable reports whether a workspace label may leave Cubit: a relative
-// lowercase name of the documented shape, and not an address or a tailnet
-// name. Cubit's own documents carry only names the pattern allows; the check
-// is repeated here so Vigil never has to trust a producer.
+// lowercase name of the documented shape, with no segment that is an address
+// or a tailnet name. Cubit's own documents carry only names the pattern allows;
+// the check is repeated here so Vigil never has to trust a producer.
 func exportable(name string) bool {
 	if name == "" || len(name) > 64 || !workspacePattern.MatchString(name) {
 		return false
 	}
 	for _, seg := range strings.Split(name, "/") {
-		if seg == "." || seg == ".." {
+		if !exportableSegment(seg) {
 			return false
 		}
 	}
-	if addr, err := netip.ParseAddr(name); err == nil && addr.Is4() {
+	return true
+}
+
+// exportableSegment refuses a dot segment, an address shape and a tailnet name.
+// One refused segment drops the whole label.
+func exportableSegment(seg string) bool {
+	if seg == "." || seg == ".." {
 		return false
 	}
-	return !strings.HasSuffix(name, tailnetSuffix)
+	return !quadShape.MatchString(seg) && !strings.HasSuffix(seg, tailnetSuffix)
 }
 
 // Oracle documents. Neutral host slugs and example aliases only.
@@ -256,6 +267,24 @@ func workspaceDroppedDoc() *scan.Document {
 	}, noCaches()))
 }
 
+// workspaceSegmentDoc puts an address shape and a tailnet name in the first, a
+// middle and the last segment of a label. The dropped labels are the biggest,
+// so any one that leaked would lead top. The kept ones are the near misses.
+func workspaceSegmentDoc() *scan.Document {
+	host := "host.example" + tailnetSuffix
+	return oracleDoc("lab", true, okRoot("checkout", "workspace-root", 97_000_000_000, []scan.Workspace{
+		work("192.0.2.5/build", 19_000_000_000),
+		work("build/192.0.2.7/debug", 18_000_000_000),
+		work("build/192.0.2.9", 17_000_000_000),
+		work("192.0.2.999/build", 16_000_000_000),
+		work(host+"/build", 9_000_000_000),
+		work("libs/"+host+"/out", 8_000_000_000),
+		work("build/"+host, 7_000_000_000),
+		work("v1.2.3/build", 2_000_000_000),
+		work("libs/ts.net", 1_000_000_000),
+	}, noCaches()))
+}
+
 func cachesDoc() *scan.Document {
 	return oracleDoc("lab", true,
 		okRoot("cargo", "cargo-home", 3_500_000_000, noWorkspaces(), []scan.Cache{
@@ -275,6 +304,7 @@ func oracleDocs() map[string]*scan.Document {
 		"unobserved":        unobservedDoc(),
 		"top-cut":           topCutDoc(),
 		"workspace-dropped": workspaceDroppedDoc(),
+		"workspace-segment": workspaceSegmentDoc(),
 		"caches":            cachesDoc(),
 	}
 }
@@ -458,12 +488,15 @@ func checkFullEntryIsOneHost(t *testing.T) {
 	}
 }
 
-// A name that fails the pattern, an address and a tailnet name are dropped
-// even when a document somehow carries them; the rest is kept.
+// A name that fails the pattern, an address and a tailnet name, whole or as one
+// segment, are dropped even when a document somehow carries them; the rest is
+// kept.
 func TestProjectionDropsNamesThatMustNotLeave(t *testing.T) {
 	d := oracleDoc("lab", true, okRoot("checkout", "workspace-root", 10, []scan.Workspace{
 		work("keep", 1), work("Bad Name", 2), work("UPPER", 3), work("192.0.2.7", 4),
 		work("edge"+tailnetSuffix, 5), work(".", 6), work("..", 7), work(strings.Repeat("a", 65), 8),
+		work("keep/../keep", 9), work("keep/192.0.2.7", 10), work("edge"+tailnetSuffix+"/keep", 11),
+		work("192.0.2.999", 12),
 	}, noCaches()))
 	d.Observed = true
 	top := project(d).Disk.Roots[0].Top
