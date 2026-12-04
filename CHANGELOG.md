@@ -2,7 +2,9 @@
 
 All notable changes to Cubit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Before 1.0 the three document contracts (`cubit.config/v0`, `cubit.scan/v0`, `cubit.validate/v0`) and the metric names change only by addition.
 
-## Unreleased
+## v0.1.2
+
+This release adds the push client for Vigil. Cubit's own documents are unchanged: `cubit.scan/v0` is the same as in v0.1.1.
 
 ### Added
 
