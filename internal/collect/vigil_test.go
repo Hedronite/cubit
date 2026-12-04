@@ -514,6 +514,20 @@ func TestProjectionDropsNamesThatMustNotLeave(t *testing.T) {
 	if !slices.Equal(kept, want) {
 		t.Errorf("top = %q, want only the exportable names %q", kept, want)
 	}
+	// The tailnet suffix only counts where a segment ends: one that goes on
+	// past it, or carries a trailer, stays. A root shows five names, so these
+	// are asked in a root of their own.
+	near := []string{"host.example" + tailnetSuffix + "work/keep", "keep/x" + tailnetSuffix + "-ci"}
+	d = oracleDoc("lab", true, okRoot("checkout", "workspace-root", 3, []scan.Workspace{
+		work(near[0], 2), work(near[1], 1),
+	}, noCaches()))
+	kept = nil
+	for _, entry := range project(d).Disk.Roots[0].Top {
+		kept = append(kept, entry.Name)
+	}
+	if !slices.Equal(kept, near) {
+		t.Errorf("top = %q, want the near misses %q", kept, near)
+	}
 }
 
 // An unobserved document carries the host, the flag and the time, and no
