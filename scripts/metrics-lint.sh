@@ -15,7 +15,7 @@ trap cleanup EXIT
 
 (cd "$root" && go build -o "$work/cubit" ./cmd/cubit)
 
-mkdir -p "$work/ws/app/target/debug" "$work/ws/lib/target/release" "$work/cargohome/bin"
+mkdir -p "$work/ws/app/target/debug" "$work/ws/lib/target/release" "$work/cargohome/bin" "$work/volume"
 : > "$work/ws/app/Cargo.toml"
 : > "$work/ws/lib/Cargo.toml"
 head -c 50000 /dev/zero > "$work/ws/app/target/debug/blob"
@@ -30,6 +30,9 @@ roots:
   - {alias: example-projects, path: $work/ws, mode: workspace-root}
   - {alias: example-cargo-home, path: $work/cargohome, mode: cargo-home}
   - {alias: example-missing, path: $work/missing, mode: sccache}
+volumes:
+  - {alias: example-volume, path: $work/volume}
+memory: {enabled: true, top_owners: 2, owner_map: {}}
 EOF
 
 addr=127.0.0.1:19101
@@ -49,6 +52,8 @@ curl -fsS "http://$addr/metrics" > "$work/metrics.txt"
 grep -q '^cubit_root_bytes{root="example-projects"}' "$work/metrics.txt" || { cat "$work/log" >&2; echo "metrics-lint: no size series after the first scan" >&2; exit 1; }
 grep -q '^cubit_scan_success{root="example-missing"} 0' "$work/metrics.txt" || { echo "metrics-lint: the missing root should read success 0" >&2; exit 1; }
 grep -q '^cubit_root_info{root="example-missing",mode="sccache"} 1$' "$work/metrics.txt" || { echo "metrics-lint: a failed root should still carry its mode in cubit_root_info" >&2; exit 1; }
+grep -q '^cubit_volume_used_bytes{volume="example-volume"}' "$work/metrics.txt" || { echo "metrics-lint: no volume series" >&2; exit 1; }
+grep -q '^cubit_memory_total_bytes ' "$work/metrics.txt" || { echo "metrics-lint: no memory series" >&2; exit 1; }
 "$promtool" check metrics < "$work/metrics.txt"
 
 # The textfile serve writes is the same bytes /metrics serves.
@@ -59,6 +64,6 @@ cmp "$work/metrics.txt" "$work/textfile/cubit.prom" || { echo "metrics-lint: cub
 status=0
 "$work/cubit" scan --config "$work/cubit.yaml" --textfile-dir "$work/cron" > /dev/null 2>&1 || status=$?
 [ "$status" -eq 1 ] || { echo "metrics-lint: the one-shot scan exited $status, want 1 (one root is missing)" >&2; exit 1; }
-if grep -q '_total' "$work/cron/cubit.prom"; then echo "metrics-lint: counters in a cron-mode file" >&2; exit 1; fi
+if grep -qE '^cubit_[a-z0-9_]+_total(\{| )' "$work/cron/cubit.prom"; then echo "metrics-lint: counters in a cron-mode file" >&2; exit 1; fi
 "$promtool" check metrics < "$work/cron/cubit.prom"
 echo "metrics-lint: ok ($(grep -c '^cubit_' "$work/metrics.txt") samples)"

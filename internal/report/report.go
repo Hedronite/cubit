@@ -47,7 +47,43 @@ func Table(w io.Writer, d *scan.Document, file string) {
 		line := pad(x.root, wr) + "  " + pad(x.mode, wm) + "  " + pad(x.bytes, wb) + "  " + padLeft(x.size, ws) + "  " + x.state
 		fmt.Fprintln(w, strings.TrimRight(line, " "))
 	}
+	resources(w, d)
 	notes(w, d, file)
+}
+
+// resources prints the configured volume and memory rows. A document without
+// them prints nothing, so a legacy table keeps its exact bytes.
+func resources(w io.Writer, d *scan.Document) {
+	if len(d.Resources) == 0 {
+		return
+	}
+	type line struct{ kind, subject, owner, used, size, state string }
+	lines := []line{{"RESOURCE", "SUBJECT", "OWNER", "USED", "SIZE", "STATE"}}
+	for _, r := range d.Resources {
+		state := "ok"
+		switch {
+		case !r.Observed && len(r.Warnings) > 0:
+			state = strings.Join(r.Warnings, ",")
+		case !r.Observed:
+			state = "unobservable"
+		case len(r.Warnings) > 0:
+			state = strings.Join(r.Warnings, ",")
+		}
+		used, size := "-", "-"
+		if r.Observed {
+			used, size = strconv.FormatInt(r.Used, 10), Human(r.Used)
+		}
+		lines = append(lines, line{r.ResourceKind, r.Subject, r.Owner, used, size, state})
+	}
+	var wk, wsu, wo, wu, wz, wst int
+	for _, x := range lines {
+		wk, wsu = max(wk, len(x.kind)), max(wsu, len(x.subject))
+		wo, wu, wz, wst = max(wo, len(x.owner)), max(wu, len(x.used)), max(wz, len(x.size)), max(wst, len(x.state))
+	}
+	fmt.Fprintln(w)
+	for _, x := range lines {
+		fmt.Fprintln(w, strings.TrimRight(pad(x.kind, wk)+"  "+pad(x.subject, wsu)+"  "+pad(x.owner, wo)+"  "+pad(x.used, wu)+"  "+padLeft(x.size, wz)+"  "+x.state, " "))
+	}
 }
 
 type child struct {

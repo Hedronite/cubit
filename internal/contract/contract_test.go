@@ -436,11 +436,13 @@ func TestMetricTable(t *testing.T) {
 		"cubit_scan_partial":         true,
 		"cubit_build_info":           true,
 		"cubit_root_info":            true,
+		"cubit_memory_pressure":      true,
 	}
 	bannedSuffix := []string{"_kb", "_mb", "_gb", "_mib", "_gib", "_kib", "_ms", "_millis", "_percent", "_pct", "_ratio"}
 	allowedLabels := map[string]bool{
 		"root": true, "workspace": true, "profile": true, "kind": true,
 		"reason": true, "result": true, "mode": true, "version": true, "revision": true, "go_version": true,
+		"volume": true, "owner": true, "level": true,
 	}
 
 	seen := map[string]bool{}
@@ -482,8 +484,16 @@ func TestMetricTable(t *testing.T) {
 		if strings.HasPrefix(m.name, "cubit_workspace_") && !contains(m.labels, "workspace") {
 			t.Errorf("%s: per-workspace metric without a workspace label", m.name)
 		}
-		if m.name != "cubit_build_info" && m.name != "cubit_scans_total" && !contains(m.labels, "root") {
-			t.Errorf("%s: every metric except build info and scans_total carries a root label", m.name)
+		if strings.HasPrefix(m.name, "cubit_volume_") && !contains(m.labels, "volume") {
+			t.Errorf("%s: per-volume metric without a volume label", m.name)
+		}
+		if m.name == "cubit_memory_owner_used_bytes" && !contains(m.labels, "owner") {
+			t.Errorf("%s: per-owner metric without an owner label", m.name)
+		}
+		rootless := m.name == "cubit_build_info" || m.name == "cubit_scans_total" ||
+			strings.HasPrefix(m.name, "cubit_volume_") || strings.HasPrefix(m.name, "cubit_memory_")
+		if !rootless && !contains(m.labels, "root") {
+			t.Errorf("%s: every metric except build info, scans_total, volume and memory carries a root label", m.name)
 		}
 	}
 }

@@ -45,7 +45,15 @@ The cache modes (`cargo-home`, `sccache`, `go-mod-cache`, `bun-cache`, `npm-cach
 
 ## Memory
 
-`memory` enables the host memory collector. `top_owners` is 0 to 16 (default 0); `owner_map` maps an executable basename to an owner slug. A basename key may not hold `/`, a backslash, NUL or `..`, and a value is a slug. The collector reads executable basename and numeric uid only: never `cmdline`, `argv`, `environ` or `cwd`. A process with no entry in `owner_map` is bucketed as `other`. Memory is a data row: it never colours `overall` or any verdict.
+`memory` enables the host memory collector. `top_owners` is 0 to 16 (default 0); `owner_map` maps an executable basename to an owner slug. A basename key may not hold `/`, a backslash, NUL or `..`, and a value is a slug. The collector reads executable basename and numeric uid only: never `cmdline`, `argv`, `environ` or `cwd`. A process with no entry in `owner_map` is bucketed as `other`, and the basename itself is never emitted. Memory is a data row: it never colours `overall` or any verdict.
+
+On Linux the host reading is `/proc/meminfo` (used is total minus `MemAvailable`) and `/proc/pressure/memory`; the `some avg10` percentage is `normal` under 10, `warn` under 50, otherwise `critical`, and a missing file reads `unknown`. On Darwin the reading is pure-Go sysctl (`hw.memsize`, the `vm.page_*` counters, `vm.swapusage`, `kern.memorystatus_vm_pressure_level`); no CGO is used. Compressed bytes appear only where the OS exposes them; Darwin's compressor OID is not portable, so the gauge is omitted there rather than reading zero.
+
+Owner rows sort by bytes descending, tie by owner, with `other` last and any declared owner beyond `top_owners` folded into it. On Darwin a pid's resident size comes from the `proc_info` syscall (`PROC_PIDTASKINFO`), CGO-free and without executing anything; the executable basename is cut at the first NUL in `P_comm`. A process this user may not inspect is skipped and the attribution carries `partial`; if no process yields a resident size, the scan emits an `owners` memory row with `observed: false` and `unobservable`, never a silent empty success.
+
+`volumes[]` reports used, total and available bytes from `statfs` only; the path is never opened. A volume that cannot be read is `observed: false` with the `unobservable` warning and no size series.
+
+Configured volumes and enabled memory add `resources[]` to `cubit.scan/v0` and their metrics. A config with neither omits `resources` entirely, so a legacy document and its metric set are unchanged.
 
 ## Workspace labels
 

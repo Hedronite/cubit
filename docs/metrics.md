@@ -11,6 +11,17 @@ Every value is rendered from the same scan result that `cubit scan --json` print
 | `cubit_root_bytes` | gauge | `root` | every mode | All measured bytes in the root. Workspace modes: the labelled workspaces plus `cubit_workspaces_unlabeled_bytes`. Cache modes: the sum of `cubit_cache_bytes`. Source trees and skipped subtrees are counted nowhere. |
 | `cubit_root_info` | gauge | `root`, `mode` | every mode | Always 1. Carries the root's mode as a label, the one thing no other series says, the same idiom as `cubit_build_info`. Present from the root's first finished scan, failed or not, so a never-measured root still reads as the mode it was configured with. |
 | `cubit_cache_bytes` | gauge | `root`, `kind` | `cargo-home`, `sccache`, `go-mod-cache`, `bun-cache`, `npm-cache` | Allocated bytes of one fixed cache area. |
+| `cubit_volume_used_bytes` | gauge | `volume` | configured volumes | Used bytes of one volume. The volume is a config alias; no path ever appears. |
+| `cubit_volume_limit_bytes` | gauge | `volume` | configured volumes | Total bytes of one volume. |
+| `cubit_volume_available_bytes` | gauge | `volume` | configured volumes | Bytes available to an unprivileged writer on one volume. |
+| `cubit_memory_total_bytes` | gauge | — | configured memory | Host memory total. |
+| `cubit_memory_used_bytes` | gauge | — | configured memory | Host memory in use. |
+| `cubit_memory_available_bytes` | gauge | — | configured memory | Host memory available. |
+| `cubit_memory_swap_total_bytes` | gauge | — | configured memory | Host swap total. |
+| `cubit_memory_swap_used_bytes` | gauge | — | configured memory | Host swap in use. |
+| `cubit_memory_compressed_bytes` | gauge | — | configured memory where the OS reports it | Bytes held by the OS compressor; omitted when the platform exposes no count. |
+| `cubit_memory_pressure` | gauge | `level` | configured memory | One series for the current level reads 1. |
+| `cubit_memory_owner_used_bytes` | gauge | `owner` | configured memory with `top_owners` | Resident bytes attributed to one declared owner, `other` included. |
 | `cubit_workspaces` | gauge | `root` | `workspace-root`, `target-dir` | Workspaces found, labelled or not. |
 | `cubit_workspaces_unlabeled` | gauge | `root` | `workspace-root`, `target-dir` | Workspaces beyond `max_workspaces` that got no label. |
 | `cubit_workspaces_unlabeled_bytes` | gauge | `root` | `workspace-root`, `target-dir` | Their bytes together. There is no `other` workspace. |
@@ -33,11 +44,12 @@ These are closed enums, and the schemas use the same values. A new value is a co
 - `skip_reason`: `refused`, `symlink_escape`, `symlink_loop`, `permission_denied`, `foreign_device`, `duplicate_target`, `vanished`, `depth_exceeded`, `dedupe_overflow`, `io_error`
 - `error_reason`: `root_missing`, `root_unreadable`, `deadline_exceeded`, `max_files_exceeded`, `subtree_unreadable`
 - `warning_reason`: `no_workspaces`, `unmatched_name`
+- `pressure`: `normal`, `warn`, `critical`, `unknown`
 - `result`: `ok`, `partial`, `failed`
 
 `cubit_skipped_entries` takes a `skip_reason`. `cubit_scan_errors_total` takes an `error_reason`. `warning_reason` appears only in the scan document.
 
-Only `root` and `workspace` carry text from the operator. `root` is a config alias. `workspace` is a declared name or the sanitized relative path under the root, at most 64 bytes, capped at `max_workspaces` per root; it is never an absolute path. There is no `host` label (Prometheus already sets `instance`), and no label ever holds an absolute filesystem path.
+Only `root`, `workspace`, `volume` and `owner` carry text from the operator. `root` and `volume` are config aliases. `workspace` is a declared name or the sanitized relative path under the root, at most 64 bytes, capped at `max_workspaces` per root; `owner` is a slug from `memory.owner_map` or `other`. None is an absolute path. There is no `host` label (Prometheus already sets `instance`), and no label ever holds an absolute filesystem path.
 
 ## What each value means
 

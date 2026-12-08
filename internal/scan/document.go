@@ -23,6 +23,11 @@ type Document struct {
 	Caps        DocCaps    `json:"caps"`
 	Warnings    []Warning  `json:"warnings"`
 	Resources   []Resource `json:"resources,omitempty"`
+
+	// Memory is the host detail behind the memory resources: swap, compression
+	// and pressure, which have no field in the resource contract. It is set for
+	// an internal scan and is never part of the JSON.
+	Memory *MemoryState `json:"-"`
 }
 
 // DocCaps are the process-wide caps.
@@ -110,6 +115,31 @@ type Resource struct {
 	Reclaimable  int64    `json:"reclaimable"`
 	Observed     bool     `json:"observed"`
 	Warnings     []string `json:"warnings"`
+
+	// Available is for the volume gauges; the resource contract has no such
+	// member, so it is never written.
+	Available int64 `json:"-"`
+}
+
+// MemoryState is the host memory detail a collector needs for its gauges. It
+// is internal: the document carries the same facts as memory resources.
+type MemoryState struct {
+	Total           int64
+	Used            int64
+	Available       int64
+	SwapTotal       int64
+	SwapUsed        int64
+	Compressed      int64
+	CompressedKnown bool
+	Pressure        string
+	Observed        bool
+	Owners          []MemoryOwner
+}
+
+// MemoryOwner is one attributed owner row.
+type MemoryOwner struct {
+	Owner string
+	Used  int64
 }
 
 // JSON renders the document: two-space indent, trailing newline. Output is
