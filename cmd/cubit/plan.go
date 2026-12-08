@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"sync"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -54,11 +53,19 @@ func scanDocumentSchema() (*jsonschema.Schema, error) {
 // contract: an unknown key, a wrong type or an over-cap file is refused before
 // any plan is built.
 func readScanDocument(path string) (*scan.Document, error) {
-	f, err := os.Open(path) //nolint:gosec // the operator names the scan file
+	f, err := openScanFile(path)
 	if err != nil {
+		if scanFileSymlink(err) {
+			return nil, &exitError{exitConfig, fmt.Sprintf("scan %s is a symlink; it must be the file itself", path)}
+		}
 		return nil, &exitError{exitConfig, fmt.Sprintf("cannot read scan %s: %s", path, errReason(err))}
 	}
 	defer f.Close()
+	if fi, err := f.Stat(); err != nil {
+		return nil, &exitError{exitConfig, fmt.Sprintf("cannot read scan %s: %s", path, errReason(err))}
+	} else if !fi.Mode().IsRegular() {
+		return nil, &exitError{exitConfig, fmt.Sprintf("scan %s is not a regular file", path)}
+	}
 	raw, err := io.ReadAll(io.LimitReader(f, maxScanBytes+1))
 	if err != nil {
 		return nil, &exitError{exitConfig, fmt.Sprintf("cannot read scan %s: %s", path, errReason(err))}
@@ -130,7 +137,10 @@ disk. --json prints the plan alone on stdout.`,
 				}
 				doc = scanned
 			}
-			p := plan.Build(*doc)
+			p, buildErr := plan.Build(*doc)
+			if buildErr != nil {
+				return &exitError{exitConfig, fmt.Sprintf("cannot plan: %s", buildErr)}
+			}
 			if asJSON {
 				b, err := p.JSON()
 				if err != nil {

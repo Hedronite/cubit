@@ -176,7 +176,10 @@ func TestResourcesSectionAppearsOnlyWhenConfigured(t *testing.T) {
 // TestPlanTableOfTheExampleDocument pins the human plan; the JSON is the
 // contract, and the table only restates it.
 func TestPlanTableOfTheExampleDocument(t *testing.T) {
-	p := plan.Build(*example(t))
+	p, err := plan.Build(*example(t))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var b bytes.Buffer
 	Plan(&b, p)
 	golden(t, "plan.golden", b.String())

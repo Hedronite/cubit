@@ -3,6 +3,8 @@ package plan
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,6 +54,15 @@ func validate(t testing.TB, p Plan) {
 	}
 }
 
+func mustBuild(t testing.TB, doc scan.Document) Plan {
+	t.Helper()
+	p, err := Build(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 func sampleDoc() scan.Document {
 	inc := scan.Profiles{Incremental: 30}
 	return scan.Document{
@@ -68,7 +79,7 @@ func sampleDoc() scan.Document {
 }
 
 func TestBuild(t *testing.T) {
-	p := Build(sampleDoc())
+	p := mustBuild(t, sampleDoc())
 	validate(t, p)
 	if p.TotalReclaimableBytes != 250 || len(p.Items) != 4 {
 		t.Fatalf("plan = %+v", p)
@@ -93,7 +104,7 @@ func TestBuild(t *testing.T) {
 }
 
 func TestWarningsAndZeroCandidates(t *testing.T) {
-	p := Build(scan.Document{GeneratedAt: "not a time"})
+	p := mustBuild(t, scan.Document{GeneratedAt: "not a time"})
 	validate(t, p)
 	if p.TotalReclaimableBytes != 0 || len(p.Items) != 0 || p.GeneratedAt != "1970-01-01T00:00:00Z" {
 		t.Fatalf("%+v", p)
@@ -103,7 +114,7 @@ func TestWarningsAndZeroCandidates(t *testing.T) {
 	}
 	d := sampleDoc()
 	d.Roots[0].Partial = true
-	p = Build(d)
+	p = mustBuild(t, d)
 	if p.Warnings[len(p.Warnings)-1] != WarnPartialScan {
 		t.Fatalf("warnings = %v", p.Warnings)
 	}
@@ -117,7 +128,7 @@ func TestNoPathOrCommandEverAppears(t *testing.T) {
 		scan.Workspace{Name: "a/../b", Bytes: 7},
 		scan.Workspace{Name: strings.Repeat("a", 65), Bytes: 8},
 	)
-	p := Build(d)
+	p := mustBuild(t, d)
 	b, err := p.JSON()
 	if err != nil {
 		t.Fatal(err)
@@ -143,8 +154,24 @@ func FuzzPlanJSON(f *testing.F) {
 		if err != nil {
 			return
 		}
-		p := Build(*doc)
+		p, err := Build(*doc)
+		if err != nil {
+			if !errors.Is(err, ErrOverflow) {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			return
+		}
 		validate(t, p)
+		var sum int64
+		for _, item := range p.Items {
+			if item.ReclaimableBytes > math.MaxInt64-sum {
+				t.Fatalf("emitted plan overflows: item %+v, total %d", item, p.TotalReclaimableBytes)
+			}
+			sum += item.ReclaimableBytes
+		}
+		if sum != p.TotalReclaimableBytes {
+			t.Fatalf("total %d is not the exact sum %d", p.TotalReclaimableBytes, sum)
+		}
 		once, err := p.JSON()
 		if err != nil {
 			t.Fatal(err)
@@ -174,7 +201,11 @@ func TestExamplePlanIsTheExampleScan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := Build(*doc).JSON()
+	p, err := Build(*doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := p.JSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,9 +216,23 @@ func TestExamplePlanIsTheExampleScan(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Fatalf("examples/plan.json differs from Build(scan):\n--- want\n%s--- got\n%s", want, got)
 	}
-	p, err := Decode(bytes.NewReader(got))
+	decoded, err := Decode(bytes.NewReader(got))
 	if err != nil {
 		t.Fatal(err)
 	}
-	validate(t, p)
+	validate(t, decoded)
+}
+
+func TestBuildRefusesOverflow(t *testing.T) {
+	max := int64(math.MaxInt64)
+	doc := scan.Document{
+		GeneratedAt: "2026-01-15T12:00:00Z", Observed: true,
+		Roots: []scan.Root{
+			{Alias: "a", Mode: "sccache", Success: true, Caches: []scan.Cache{{Kind: "sccache", Bytes: max}}},
+			{Alias: "b", Mode: "sccache", Success: true, Caches: []scan.Cache{{Kind: "sccache", Bytes: max}}},
+		},
+	}
+	if _, err := Build(doc); !errors.Is(err, ErrOverflow) {
+		t.Fatalf("err = %v, want %v", err, ErrOverflow)
+	}
 }

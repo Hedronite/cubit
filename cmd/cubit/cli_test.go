@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -617,5 +618,70 @@ func TestPlanConfigIsReadOnly(t *testing.T) {
 	}
 	if !strings.Contains(out, "cache_reclaimable") {
 		t.Errorf("plan did not see the cache: %s", out)
+	}
+}
+
+// writeScanFile writes one cubit.scan/v0-shaped JSON file for --from-scan.
+func writeScanFile(t *testing.T, doc map[string]any) string {
+	t.Helper()
+	b, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "scan.json")
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestPlanRejectsReclaimableOverflow(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join("..", "..", "examples", "scan.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(body, &doc); err != nil {
+		t.Fatal(err)
+	}
+	const max = int64(9223372036854775807)
+	root := func(alias string) map[string]any {
+		return map[string]any{
+			"alias": alias, "mode": "sccache", "bytes": max, "success": true, "partial": false,
+			"last_success_at": "2026-01-15T12:00:00Z", "duration_seconds": 1.0,
+			"caps":             map[string]any{"max_files": 2000000, "max_duration_seconds": 30},
+			"profiles_emitted": false, "workspaces": []any{}, "workspaces_found": 0,
+			"workspaces_unlabeled": 0, "workspaces_unlabeled_bytes": 0,
+			"caches": []any{map[string]any{"kind": "sccache", "bytes": max}}, "skipped": []any{},
+		}
+	}
+	doc["roots"] = []any{root("a"), root("b")}
+	path := writeScanFile(t, doc)
+	code, out, errOut := exec(t, "plan", "--from-scan", path, "--json")
+	if code != exitConfig || out != "" || !strings.Contains(errOut, "overflows") {
+		t.Fatalf("overflow: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+}
+
+func TestPlanRefusesSymlinkAndNonRegularScan(t *testing.T) {
+	dir := t.TempDir()
+	code, out, errOut := exec(t, "plan", "--from-scan", dir, "--json")
+	if code != exitConfig || out != "" || !strings.Contains(errOut, "not a regular file") {
+		t.Fatalf("directory: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	target, err := filepath.Abs(filepath.Join("..", "..", "examples", "scan.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "scan-link.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut = exec(t, "plan", "--from-scan", link, "--json")
+	if code != exitConfig || out != "" || !strings.Contains(errOut, "symlink") {
+		t.Fatalf("symlink: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 }

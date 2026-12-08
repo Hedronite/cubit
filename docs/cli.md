@@ -119,8 +119,11 @@ the exact sum. Warnings are `no_candidates`, `unobserved_root` and
 `partial_scan`. A plan built from `--config` leaves every file and directory in
 the scanned tree unchanged.
 
-`--from-scan` refuses a file over 16 MiB, malformed JSON, or a document the
-embedded `cubit.scan/v0` schema refuses, with exit 4. Passing both sources or
+`--from-scan` refuses a file over 16 MiB, a symlink, a non-regular file,
+malformed JSON, or a document the embedded `cubit.scan/v0` schema refuses,
+with exit 4. A plan whose reclaimable sum would overflow `int64` is refused
+with exit 4 as well, so `total_reclaimable_bytes` is always the exact sum of
+the items. Passing both sources or
 neither is exit 3. `--json` output validates against
 [`schemas/cubit.plan.v0.schema.json`](../schemas/cubit.plan.v0.schema.json);
 `examples/plan.json` is one.

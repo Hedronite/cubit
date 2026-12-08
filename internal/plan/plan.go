@@ -22,6 +22,10 @@ import (
 // APIVersion is the plan document version.
 const APIVersion = "cubit.plan/v0"
 
+// ErrOverflow means the plan's reclaimable sum does not fit int64. The planner
+// fails closed rather than publish a total that is not the exact item sum.
+var ErrOverflow = errors.New("reclaimable total overflows int64")
+
 // Safety is the plan's advice class.
 type Safety string
 
@@ -78,8 +82,9 @@ type Item struct {
 
 // Build derives a plan from a scan document. A cache area is safe to reclaim;
 // a workspace target or its incremental profile is review. Zero-byte
-// candidates are left out, and the total is the exact sum of the items.
-func Build(doc scan.Document) Plan {
+// candidates are left out, and the total is the exact sum of the items. A sum
+// that would overflow int64 is an error, never a saturated total.
+func Build(doc scan.Document) (Plan, error) {
 	p := Plan{
 		APIVersion:  APIVersion,
 		GeneratedAt: timestamp(doc.GeneratedAt),
@@ -154,9 +159,12 @@ func Build(doc scan.Document) Plan {
 		return a.Item < b.Item
 	})
 	for _, item := range p.Items {
-		p.TotalReclaimableBytes = addBytes(p.TotalReclaimableBytes, item.ReclaimableBytes)
+		if item.ReclaimableBytes > math.MaxInt64-p.TotalReclaimableBytes {
+			return Plan{}, ErrOverflow
+		}
+		p.TotalReclaimableBytes += item.ReclaimableBytes
 	}
-	return p
+	return p, nil
 }
 
 func (p *Plan) add(item Item) { p.Items = append(p.Items, item) }
@@ -225,12 +233,4 @@ func timestamp(s string) string {
 		return t.UTC().Format(time.RFC3339Nano)
 	}
 	return "1970-01-01T00:00:00Z"
-}
-
-// addBytes saturates at MaxInt64 rather than wrapping an absurd document.
-func addBytes(a, b int64) int64 {
-	if b > 0 && a > math.MaxInt64-b {
-		return math.MaxInt64
-	}
-	return a + b
 }
