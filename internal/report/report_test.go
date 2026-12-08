@@ -148,3 +148,26 @@ func TestSummary(t *testing.T) {
 		}
 	}
 }
+
+// TestResourcesSectionAppearsOnlyWhenConfigured: a legacy document keeps its
+// exact table; a document with resources adds one section named by alias only.
+func TestResourcesSectionAppearsOnlyWhenConfigured(t *testing.T) {
+	base := &scan.Document{Roots: []scan.Root{{Alias: "r", Mode: "sccache", Success: true}}, Warnings: []scan.Warning{}}
+	var b bytes.Buffer
+	Table(&b, base, "cubit.yaml")
+	if strings.Contains(b.String(), "RESOURCE") {
+		t.Fatalf("legacy table carries a resources section:\n%s", b.String())
+	}
+	base.Resources = []scan.Resource{
+		{ResourceKind: "volume", Subject: "scratch", Owner: "scratch", Used: 10, Limit: 100, Observed: true, Warnings: []string{}},
+		{ResourceKind: "memory", Subject: "host", Owner: "host", Observed: false, Warnings: []string{"unobservable"}},
+	}
+	b.Reset()
+	Table(&b, base, "cubit.yaml")
+	out := b.String()
+	for _, want := range []string{"RESOURCE", "scratch", "host", "unobservable"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("resources table lacks %q:\n%s", want, out)
+		}
+	}
+}

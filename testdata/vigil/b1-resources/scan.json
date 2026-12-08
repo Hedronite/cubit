@@ -1,0 +1,72 @@
+{
+  "apiVersion": "cubit.scan/v0",
+  "generated_at": "2026-01-15T12:00:00Z",
+  "observed": true,
+  "valid_for": 1800,
+  "declaration": null,
+  "host": "lab",
+  "roots": [
+    {
+      "alias": "shared",
+      "mode": "sccache",
+      "bytes": 2000000000,
+      "success": true,
+      "partial": false,
+      "last_success_at": "2026-01-15T12:00:00Z",
+      "duration_seconds": 1.25,
+      "caps": {
+        "max_files": 2000000,
+        "max_duration_seconds": 30
+      },
+      "profiles_emitted": false,
+      "workspaces": [],
+      "workspaces_found": 0,
+      "workspaces_unlabeled": 0,
+      "workspaces_unlabeled_bytes": 0,
+      "caches": [
+        {
+          "kind": "sccache",
+          "bytes": 2000000000
+        }
+      ],
+      "skipped": []
+    }
+  ],
+  "caps": {
+    "max_workers": 8,
+    "depth_guard": 64
+  },
+  "warnings": [],
+  "resources": [
+    {
+      "resource_kind": "memory",
+      "subject": "builder",
+      "owner": "builder",
+      "used": 1000000000,
+      "limit": 16000000000,
+      "reclaimable": 0,
+      "observed": true,
+      "warnings": []
+    },
+    {
+      "resource_kind": "memory",
+      "subject": "host",
+      "owner": "host",
+      "used": 8000000000,
+      "limit": 16000000000,
+      "reclaimable": 0,
+      "observed": true,
+      "warnings": []
+    },
+    {
+      "resource_kind": "volume",
+      "subject": "scratch",
+      "owner": "scratch",
+      "used": 100000000,
+      "limit": 500000000,
+      "reclaimable": 0,
+      "observed": true,
+      "warnings": []
+    }
+  ]
+}

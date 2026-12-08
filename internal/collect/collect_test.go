@@ -140,8 +140,8 @@ func docMetrics(t *testing.T) map[string]struct {
 			labels []string
 		}{strings.TrimSpace(cells[2]), labels}
 	}
-	if len(out) != 16 {
-		t.Fatalf("parsed %d documented metrics, want 16", len(out))
+	if len(out) != 27 {
+		t.Fatalf("parsed %d documented metrics, want 27", len(out))
 	}
 	return out
 }
@@ -150,6 +150,14 @@ func docMetrics(t *testing.T) map[string]struct {
 // and label names, for a document that covers every mode.
 func TestEmitsExactlyTheDocumentedMetrics(t *testing.T) {
 	doc := exampleDoc(t)
+	doc.Resources = []scan.Resource{
+		{ResourceKind: "volume", Subject: "scratch", Owner: "scratch", Used: 4, Limit: 10, Observed: true, Warnings: []string{}, Available: 6},
+		{ResourceKind: "memory", Subject: "host", Owner: "host", Used: 6, Limit: 10, Observed: true, Warnings: []string{}},
+	}
+	doc.Memory = &scan.MemoryState{
+		Total: 10, Used: 6, Available: 4, SwapTotal: 2, SwapUsed: 1, Compressed: 1,
+		Pressure: "normal", Observed: true, Owners: []scan.MemoryOwner{{Owner: "builder", Used: 3}},
+	}
 	c := New(info, []string{"example-cargo-home", "example-projects", "example-shared-target"})
 	mustUpdate(t, c, doc, t0)
 	samples, types := parse(t, string(c.Metrics()))
@@ -568,5 +576,46 @@ func TestNewCacheModesRenderTheirSeries(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in metrics", want)
 		}
+	}
+}
+
+// TestResourceMetrics: configured volumes and memory publish their gauges, and
+// an unobserved volume publishes none.
+func TestResourceMetrics(t *testing.T) {
+	c := New(info, nil)
+	doc := &scan.Document{
+		Resources: []scan.Resource{
+			{ResourceKind: "memory", Subject: "host", Owner: "host", Used: 60, Limit: 100, Observed: true, Warnings: []string{}},
+			{ResourceKind: "volume", Subject: "scratch", Owner: "scratch", Used: 40, Limit: 100, Observed: true, Warnings: []string{}, Available: 60},
+			{ResourceKind: "volume", Subject: "gone", Owner: "gone", Observed: false, Warnings: []string{"unobservable"}},
+		},
+		Memory: &scan.MemoryState{
+			Total: 100, Used: 60, Available: 40, SwapTotal: 20, SwapUsed: 5, Compressed: 3,
+			Pressure: "normal", Observed: true,
+			Owners: []scan.MemoryOwner{{Owner: "builder", Used: 30}, {Owner: "other", Used: 10}},
+		},
+	}
+	mustUpdate(t, c, doc, t0)
+	text := string(c.Gauges())
+	for _, want := range []string{
+		`cubit_volume_used_bytes{volume="scratch"} 40`,
+		`cubit_volume_limit_bytes{volume="scratch"} 100`,
+		`cubit_volume_available_bytes{volume="scratch"} 60`,
+		`cubit_memory_total_bytes 100`,
+		`cubit_memory_used_bytes 60`,
+		`cubit_memory_available_bytes 40`,
+		`cubit_memory_swap_total_bytes 20`,
+		`cubit_memory_swap_used_bytes 5`,
+		`cubit_memory_compressed_bytes 3`,
+		`cubit_memory_pressure{level="normal"} 1`,
+		`cubit_memory_owner_used_bytes{owner="builder"} 30`,
+		`cubit_memory_owner_used_bytes{owner="other"} 10`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(text, `volume="gone"`) {
+		t.Error("an unobserved volume published a gauge")
 	}
 }

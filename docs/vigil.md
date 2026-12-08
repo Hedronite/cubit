@@ -96,7 +96,7 @@ The block is data, and small on purpose. It carries:
 - **No paths.** The scan document has no absolute path in it: `alias` is a config slug and a workspace name is a relative label. The projection still re-checks every name against Cubit's pattern (`^[a-z0-9._-]+(/[a-z0-9._-]+)*$`, at most 64 bytes, no `.` or `..` segment) and drops any name that fails it. A slash inside a name is legal, so a validator uses the pattern, not a ban on `/`.
 - **No addresses, and no tailnet names.** A workspace label is split at `/`, and it is dropped when any segment is shaped like an IPv4 address (`^([0-9]{1,3}\.){3}[0-9]{1,3}$`) or ends in the tailnet suffix (`.ts.net`). The first rule is a shape, not an address parser: a segment with a leading zero or a number over 255 is dropped too. The whole label goes, never only the segment. Such labels are legal to Cubit and none may leave it. The `workspace-dropped` pair shows a label that is one such segment and the `workspace-segment` pair shows one in the first, a middle and the last segment, with the near misses that stay: the root's `bytes` still counts what is dropped, and `top` does not name it.
 - **No caps, no `valid_for`, no `declaration`.** They are freshness and budget inputs for Vigil's sources row, not block fields. `generated_at` is the only time carried.
-- **No profile split, skip counts, durations or error reasons.** They are in the metrics and the document for whoever needs them; the block stays small.
+- **No profile split, skip counts, durations, error reasons or `resources[]`.** They are in the metrics and the document for whoever needs them; the block stays small. Volumes and host memory never enlarge `disk` or change `overall`.
 
 ## Oracle cases
 
@@ -113,3 +113,4 @@ The block is data, and small on purpose. It carries:
 | `workspace-segment` | an address-shaped or tailnet segment in the first, a middle and the last place of a label, and a quad shape that is no address: all dropped. Kept: the numeric near misses `192.0.2.1000/build` (a run of four digits), `build/192.0.2.5.6` (five runs) and `1.2.3/build` (three runs), and `v1.2.3/build` and `libs/ts.net` |
 | `caches` | two cache roots: `caches` sorted by kind and `top` empty |
 | `b1-caches` | the B1 cache modes: `go-mod-cache`, `bun-cache` and `npm-cache` roots, each with its one cache kind and `top` empty |
+| `b1-resources` | B1 `resources[]` (a volume and host memory) beside a cache root: the document carries them, `disk` is unchanged |

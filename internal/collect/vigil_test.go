@@ -37,6 +37,7 @@ var oracleCases = []string{
 	"workspace-segment",
 	"caches",
 	"b1-caches",
+	"b1-resources",
 }
 
 // topEntries is how many workspaces one root carries.
@@ -319,6 +320,22 @@ func b1CachesDoc() *scan.Document {
 	)
 }
 
+// b1ResourcesDoc is the B1 resource rows: a volume and host memory beside a
+// cache root. Vigil's block ignores resources; the pair proves that.
+func b1ResourcesDoc() *scan.Document {
+	d := oracleDoc("lab", true,
+		okRoot("shared", "sccache", 2_000_000_000, noWorkspaces(), []scan.Cache{
+			cache("sccache", 2_000_000_000),
+		}),
+	)
+	d.Resources = []scan.Resource{
+		{ResourceKind: "memory", Subject: "builder", Owner: "builder", Used: 1_000_000_000, Limit: 16_000_000_000, Observed: true, Warnings: []string{}},
+		{ResourceKind: "memory", Subject: "host", Owner: "host", Used: 8_000_000_000, Limit: 16_000_000_000, Observed: true, Warnings: []string{}},
+		{ResourceKind: "volume", Subject: "scratch", Owner: "scratch", Used: 100_000_000, Limit: 500_000_000, Observed: true, Warnings: []string{}},
+	}
+	return d
+}
+
 func oracleDocs() map[string]*scan.Document {
 	return map[string]*scan.Document{
 		"full":              fullDoc(),
@@ -330,6 +347,7 @@ func oracleDocs() map[string]*scan.Document {
 		"workspace-segment": workspaceSegmentDoc(),
 		"caches":            cachesDoc(),
 		"b1-caches":         b1CachesDoc(),
+		"b1-resources":      b1ResourcesDoc(),
 	}
 }
 

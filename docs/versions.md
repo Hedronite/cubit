@@ -14,7 +14,7 @@ The release archives are built only with the release toolchain: `scripts/release
 
 ## Module dependencies
 
-Direct: `github.com/santhosh-tekuri/jsonschema/v6`, `github.com/spf13/cobra`, `go.yaml.in/yaml/v3`. The exact versions, with checksums, are in `go.mod` and `go.sum`. The SBOM that ships with each release lists every module in the binary.
+Direct: `github.com/santhosh-tekuri/jsonschema/v6`, `github.com/spf13/cobra`, `go.yaml.in/yaml/v3`, `golang.org/x/sys`. The exact versions, with checksums, are in `go.mod` and `go.sum`. The SBOM that ships with each release lists every module in the binary.
 
 ## Tools
 

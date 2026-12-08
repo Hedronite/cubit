@@ -40,10 +40,12 @@ type rootState struct {
 type Collector struct {
 	info version.Info
 
-	mu    sync.Mutex
-	roots map[string]*rootState
-	scans map[string]uint64
-	snap  atomic.Pointer[[]byte]
+	mu        sync.Mutex
+	roots     map[string]*rootState
+	scans     map[string]uint64
+	resources []scan.Resource
+	memory    *scan.MemoryState
+	snap      atomic.Pointer[[]byte]
 }
 
 // New makes a Collector for the given root aliases, so the counters exist at 0
@@ -103,6 +105,14 @@ func (c *Collector) Update(doc *scan.Document, at time.Time) error {
 			st.lastSuccess = at
 		}
 	}
+	c.resources = append([]scan.Resource(nil), doc.Resources...)
+	if doc.Memory != nil {
+		m := *doc.Memory
+		m.Owners = append([]scan.MemoryOwner(nil), doc.Memory.Owners...)
+		c.memory = &m
+	} else {
+		c.memory = nil
+	}
 	switch doc.ExitCode() {
 	case 0:
 		c.scans[ResultOK]++
@@ -120,12 +130,14 @@ func (c *Collector) Update(doc *scan.Document, at time.Time) error {
 
 // state copy/restore, so a render failure leaves nothing half applied.
 type saved struct {
-	roots map[string]rootState
-	scans map[string]uint64
+	roots     map[string]rootState
+	scans     map[string]uint64
+	resources []scan.Resource
+	memory    *scan.MemoryState
 }
 
 func (c *Collector) snapshotState() saved {
-	sv := saved{roots: map[string]rootState{}, scans: map[string]uint64{}}
+	sv := saved{roots: map[string]rootState{}, scans: map[string]uint64{}, resources: c.resources, memory: c.memory}
 	for k, v := range c.roots {
 		cp := *v
 		cp.errs = map[string]uint64{}
@@ -141,6 +153,7 @@ func (c *Collector) snapshotState() saved {
 }
 
 func (c *Collector) restore(sv saved) {
+	c.resources, c.memory = sv.resources, sv.memory
 	c.roots = map[string]*rootState{}
 	for k, v := range sv.roots {
 		cp := v
@@ -230,6 +243,17 @@ func (c *Collector) render(withCounters bool) (string, error) {
 		{name: "cubit_root_bytes", typ: "gauge", help: "All measured bytes in the root."},
 		{name: "cubit_root_info", typ: "gauge", help: "The mode of each configured root; always 1."},
 		{name: "cubit_cache_bytes", typ: "gauge", help: "Allocated bytes of one fixed cache area."},
+		{name: "cubit_volume_used_bytes", typ: "gauge", help: "Used bytes of one configured volume."},
+		{name: "cubit_volume_limit_bytes", typ: "gauge", help: "Total bytes of one configured volume."},
+		{name: "cubit_volume_available_bytes", typ: "gauge", help: "Bytes available to an unprivileged writer on one configured volume."},
+		{name: "cubit_memory_total_bytes", typ: "gauge", help: "Host memory total."},
+		{name: "cubit_memory_used_bytes", typ: "gauge", help: "Host memory in use."},
+		{name: "cubit_memory_available_bytes", typ: "gauge", help: "Host memory available."},
+		{name: "cubit_memory_swap_total_bytes", typ: "gauge", help: "Host swap total."},
+		{name: "cubit_memory_swap_used_bytes", typ: "gauge", help: "Host swap in use."},
+		{name: "cubit_memory_compressed_bytes", typ: "gauge", help: "Host memory in the compressor, where the OS reports it."},
+		{name: "cubit_memory_pressure", typ: "gauge", help: "Host memory pressure level; one series reads 1."},
+		{name: "cubit_memory_owner_used_bytes", typ: "gauge", help: "Resident bytes attributed to one configured owner."},
 		{name: "cubit_workspaces", typ: "gauge", help: "Workspaces found, labelled or not."},
 		{name: "cubit_workspaces_unlabeled", typ: "gauge", help: "Workspaces beyond max_workspaces that got no label."},
 		{name: "cubit_workspaces_unlabeled_bytes", typ: "gauge", help: "Bytes of the workspaces that got no label."},
@@ -294,6 +318,27 @@ func (c *Collector) render(withCounters bool) (string, error) {
 			for _, r := range reason.Error {
 				by["cubit_scan_errors_total"].add(join(root, label("reason", r)), strconv.FormatUint(st.errs[r], 10))
 			}
+		}
+	}
+	for _, r := range c.resources {
+		if r.ResourceKind != "volume" || !r.Observed {
+			continue
+		}
+		l := label("volume", r.Subject)
+		by["cubit_volume_used_bytes"].add(l, itoa(r.Used))
+		by["cubit_volume_limit_bytes"].add(l, itoa(r.Limit))
+		by["cubit_volume_available_bytes"].add(l, itoa(r.Available))
+	}
+	if m := c.memory; m != nil && m.Observed {
+		by["cubit_memory_total_bytes"].add("", itoa(m.Total))
+		by["cubit_memory_used_bytes"].add("", itoa(m.Used))
+		by["cubit_memory_available_bytes"].add("", itoa(m.Available))
+		by["cubit_memory_swap_total_bytes"].add("", itoa(m.SwapTotal))
+		by["cubit_memory_swap_used_bytes"].add("", itoa(m.SwapUsed))
+		by["cubit_memory_compressed_bytes"].add("", itoa(m.Compressed))
+		by["cubit_memory_pressure"].add(label("level", m.Pressure), "1")
+		for _, owner := range m.Owners {
+			by["cubit_memory_owner_used_bytes"].add(label("owner", owner.Owner), itoa(owner.Used))
 		}
 	}
 	if withCounters {

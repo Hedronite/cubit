@@ -13,7 +13,9 @@ import (
 
 	"github.com/Hedronite/cubit/internal/config"
 	"github.com/Hedronite/cubit/internal/contain"
+	"github.com/Hedronite/cubit/internal/memory"
 	"github.com/Hedronite/cubit/internal/reason"
+	"github.com/Hedronite/cubit/internal/volume"
 	"github.com/Hedronite/cubit/internal/walk"
 )
 
@@ -48,6 +50,8 @@ type Spec struct {
 	// DefaultValidFor.
 	ValidFor   int
 	Roots      []RootSpec
+	Volumes    []VolumeSpec
+	Memory     *MemorySpec
 	Workers    int
 	Refuse     *contain.Refuser
 	DepthGuard int
@@ -55,10 +59,26 @@ type Spec struct {
 	Log        *slog.Logger // nil is silent
 }
 
+// VolumeSpec is one configured volume, its path already expanded.
+type VolumeSpec struct {
+	Alias string
+	Path  string
+}
+
+// MemorySpec is the optional host memory collector.
+type MemorySpec struct {
+	Enabled   bool
+	TopOwners int
+	OwnerMap  map[string]string
+}
+
 // Env is what a test replaces: the clock and the stat seam.
 type Env struct {
-	Now  func() time.Time
-	Stat walk.StatFunc
+	Now        func() time.Time
+	Stat       walk.StatFunc
+	Statfs     volume.StatfsFn      // nil: the platform statfs
+	HostMemory memory.HostReader    // nil: the platform reader
+	Processes  memory.ProcessLister // nil: the platform lister
 }
 
 // FromConfig expands and defaults a validated config.
@@ -80,6 +100,24 @@ func FromConfig(c *config.Config, home string) (Spec, error) {
 			DiscoveryDepth: r.EffectiveDiscoveryDepth(), MaxWorkspaces: r.EffectiveMaxWorkspaces(),
 			Names: r.Names, Name: r.WorkspaceName(), Profiles: r.EmitProfiles(),
 		})
+	}
+	for i := range c.Volumes {
+		v := &c.Volumes[i]
+		abs, err := config.ExpandPath(v.Path, home)
+		if err != nil {
+			return Spec{}, err
+		}
+		s.Volumes = append(s.Volumes, VolumeSpec{Alias: v.Alias, Path: abs})
+	}
+	if c.Memory != nil {
+		m := *c.Memory
+		if m.OwnerMap != nil {
+			m.OwnerMap = make(map[string]string, len(c.Memory.OwnerMap))
+			for k, v := range c.Memory.OwnerMap {
+				m.OwnerMap[k] = v
+			}
+		}
+		s.Memory = &MemorySpec{Enabled: m.Enabled, TopOwners: m.TopOwners, OwnerMap: m.OwnerMap}
 	}
 	return s, nil
 }
@@ -125,6 +163,9 @@ func Scan(ctx context.Context, spec Spec, env Env) (*Document, error) {
 		}
 		doc.Roots = append(doc.Roots, root)
 		doc.Warnings = append(doc.Warnings, warns...)
+	}
+	if len(spec.Volumes) > 0 || (spec.Memory != nil && spec.Memory.Enabled) {
+		doc.Resources, doc.Memory = buildResources(spec, env)
 	}
 	now := rfc3339(env.Now())
 	doc.GeneratedAt = now
