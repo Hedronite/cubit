@@ -71,12 +71,23 @@
       "items": {
         "$ref": "#/$defs/warning"
       }
+    },
+    "resources": {
+      "description": "Optional host resources: configured volumes, caches and memory. Omitted when neither volumes nor memory is configured, so a legacy document keeps its bytes.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/resource"
+      }
     }
   },
   "$defs": {
     "alias": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
     },
     "bytes": {
       "description": "Allocated bytes (st_blocks * 512), base units.",
@@ -88,7 +99,10 @@
         "workspace-root",
         "target-dir",
         "cargo-home",
-        "sccache"
+        "sccache",
+        "go-mod-cache",
+        "bun-cache",
+        "npm-cache"
       ]
     },
     "skipReason": {
@@ -186,13 +200,72 @@
             "git-db",
             "git-checkouts",
             "cargo-bin",
-            "sccache"
+            "sccache",
+            "go-mod-cache",
+            "bun-cache",
+            "npm-cache"
           ]
         },
         "bytes": {
           "$ref": "#/$defs/bytes"
         }
       }
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_kind",
+        "subject",
+        "owner",
+        "used",
+        "limit",
+        "reclaimable",
+        "observed",
+        "warnings"
+      ],
+      "properties": {
+        "resource_kind": {
+          "enum": [
+            "volume",
+            "cache",
+            "memory"
+          ]
+        },
+        "subject": {
+          "$ref": "#/$defs/slug"
+        },
+        "owner": {
+          "$ref": "#/$defs/slug"
+        },
+        "used": {
+          "$ref": "#/$defs/bytes"
+        },
+        "limit": {
+          "$ref": "#/$defs/bytes"
+        },
+        "reclaimable": {
+          "$ref": "#/$defs/bytes"
+        },
+        "observed": {
+          "type": "boolean"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resourceWarning"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "resourceWarning": {
+      "description": "Closed reasons a resource row is not a full current figure. Never free text and never a path.",
+      "enum": [
+        "unobservable",
+        "partial",
+        "truncated"
+      ]
     },
     "skipped": {
       "type": "object",

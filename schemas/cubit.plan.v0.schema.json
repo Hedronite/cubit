@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hedronite/cubit/schemas/cubit.plan.v0.schema.json",
+  "title": "cubit.plan/v0",
+  "description": "A read-only reclaim plan: deterministic candidates derived from a cubit.scan/v0 document. Data only. It never names a raw path, never emits a shell command, and never says anything was changed: Cubit measures and advises, and a person decides. Items sort largest reclaimable first, then by subject, item and hint. A hint is from a closed enum and the safety word says safe or review; the plan carries no severity, no cap and no status.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "generated_at",
+    "total_reclaimable_bytes",
+    "items",
+    "warnings"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "cubit.plan/v0"
+    },
+    "generated_at": {
+      "description": "RFC 3339, UTC, trailing Z: the scan's time, or the planner's clock when it read one.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "host": {
+      "description": "The scan's host slug. Omitted when the scan has none.",
+      "$ref": "#/$defs/alias"
+    },
+    "total_reclaimable_bytes": {
+      "$ref": "#/$defs/bytes"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/warning"
+      },
+      "uniqueItems": true
+    }
+  },
+  "$defs": {
+    "alias": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "label": {
+      "description": "A root alias or a sanitized workspace name. Relative, lowercase, no dot segment.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9._-]+)*$",
+      "not": {
+        "pattern": "(^|/)\\.\\.?(/|$)"
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "subject",
+        "item",
+        "reclaimable_bytes",
+        "safety",
+        "hint"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "cache",
+            "workspace",
+            "profile"
+          ]
+        },
+        "subject": {
+          "$ref": "#/$defs/label"
+        },
+        "item": {
+          "description": "The cache kind or profile name; a single safe token, never a path.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "reclaimable_bytes": {
+          "$ref": "#/$defs/bytes"
+        },
+        "safety": {
+          "enum": [
+            "safe",
+            "review"
+          ]
+        },
+        "hint": {
+          "enum": [
+            "cache_reclaimable",
+            "target_reclaimable",
+            "incremental_reclaimable",
+            "workspace_review"
+          ]
+        }
+      }
+    },
+    "warning": {
+      "enum": [
+        "no_candidates",
+        "unobserved_root",
+        "partial_scan"
+      ]
+    }
+  }
+}

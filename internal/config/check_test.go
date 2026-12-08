@@ -215,3 +215,86 @@ func TestCheckSaysWhenAWorkspaceRootIsItselfAWorkspace(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestVolumesAndMemoryParse(t *testing.T) {
+	doc := `apiVersion: cubit.config/v0
+roots:
+  - {alias: r, path: /srv/r, mode: sccache}
+volumes:
+  - {alias: scratch, path: /srv/scratch}
+  - {alias: cache-disk, path: ~/cache}
+memory:
+  enabled: true
+  top_owners: 4
+  owner_map: {cargo: builder, node: node}
+`
+	cfg, fs := Parse([]byte(doc))
+	if cfg == nil {
+		t.Fatalf("%+v", fs)
+	}
+	if len(cfg.Volumes) != 2 || cfg.Volumes[0].Alias != "scratch" || cfg.Volumes[1].Path != "~/cache" {
+		t.Errorf("volumes = %+v", cfg.Volumes)
+	}
+	if cfg.Memory == nil || !cfg.Memory.Enabled || cfg.Memory.TopOwners != 4 || cfg.Memory.OwnerMap["cargo"] != "builder" {
+		t.Errorf("memory = %+v", cfg.Memory)
+	}
+
+	bad := map[string]string{
+		"too many top owners":    strings.Replace(doc, "top_owners: 4", "top_owners: 17", 1),
+		"top owners below zero":  strings.Replace(doc, "top_owners: 4", "top_owners: -1", 1),
+		"owner key with slash":   strings.Replace(doc, "cargo: builder", "cargo/bin: builder", 1),
+		"owner key with dot-dot": strings.Replace(doc, "cargo: builder", "..: builder", 1),
+		"owner value not a slug": strings.Replace(doc, "cargo: builder", "cargo: Builder", 1),
+		"memory without enabled": strings.Replace(doc, "  enabled: true\n", "", 1),
+		"volume path relative":   strings.Replace(doc, "/srv/scratch", "relative/scratch", 1),
+		"volume alias uppercase": strings.Replace(doc, "alias: scratch", "alias: Scratch", 1),
+		"empty owner map key":    strings.Replace(doc, "cargo: builder", `"": builder`, 1),
+	}
+	for name, body := range bad {
+		t.Run(name, func(t *testing.T) {
+			if cfg, fs := Parse([]byte(body)); cfg != nil || !HasErrors(fs) {
+				t.Fatalf("cfg %+v findings %+v", cfg, fs)
+			}
+		})
+	}
+}
+
+func TestCheckVolumes(t *testing.T) {
+	d := tmpDir(t)
+	for _, name := range []string{"a", "b"} {
+		if err := os.MkdirAll(filepath.Join(d, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(d, "file"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(d, "b"), filepath.Join(d, "blink")); err != nil {
+		t.Fatal(err)
+	}
+	body := `roots:
+  - {alias: r, path: ` + d + `/a, mode: sccache}
+volumes:
+  - {alias: dup, path: ` + d + `/a}
+  - {alias: dup, path: ` + d + `/b}
+  - {alias: same, path: ` + d + `/blink}
+  - {alias: gone, path: ` + d + `/missing}
+  - {alias: afile, path: ` + d + `/file}
+  - {alias: refused, path: ` + d + `/secret}
+refuse:
+  extra: [` + d + `/secret]
+`
+	cfg := cfgFor(t, body)
+	fs := Check(cfg, "/home/user")
+	for _, want := range []struct{ sev, sub string }{
+		{Error, "is already used by volumes[0]"},
+		{Error, "resolves to the same directory as volumes[1]"},
+		{Error, "does not exist"},
+		{Error, "is not a directory"},
+		{Error, "sits inside a config refuse-list prefix"},
+	} {
+		if !has(fs, want.sev, want.sub) {
+			t.Errorf("missing %s %q in %+v", want.sev, want.sub, fs)
+		}
+	}
+}

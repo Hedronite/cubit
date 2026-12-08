@@ -138,6 +138,9 @@ func FuzzConfigDecode(f *testing.F) {
 	for _, s := range []string{
 		"", "{}", "apiVersion: cubit.config/v0\nroots: []\n", "- a\n", "a: &x [*x]\n", "apiVersion: cubit.config/v0\nroots:\n  - {alias: a, path: /a, mode: sccache}\n",
 		"apiVersion: cubit.config/v0\nroots:\n  - alias: a\n    path: /a\n    mode: workspace-root\n    names: {x/y: z}\n    max_duration: 1h30m\n",
+		"apiVersion: cubit.config/v0\nroots:\n  - {alias: g, path: /g, mode: go-mod-cache}\n  - {alias: b, path: /b, mode: bun-cache}\n  - {alias: n, path: /n, mode: npm-cache}\n",
+		"apiVersion: cubit.config/v0\nroots:\n  - {alias: r, path: /r, mode: sccache}\nvolumes:\n  - {alias: v, path: /v}\nmemory: {enabled: true, top_owners: 4, owner_map: {cargo: builder}}\n",
+		"apiVersion: cubit.config/v0\nroots:\n  - {alias: r, path: /r, mode: sccache}\nmemory: {enabled: true, top_owners: 99, owner_map: {a/b: c}}\n",
 		"\x00\xff", strings.Repeat("a: [", 400),
 	} {
 		f.Add([]byte(s))
@@ -170,6 +173,12 @@ func FuzzConfigDecode(f *testing.F) {
 			if r.EffectiveMaxFiles() < 1000 || r.EffectiveDiscoveryDepth() < 1 || r.EffectiveDiscoveryDepth() > 6 {
 				t.Fatalf("caps out of range: %+v", r)
 			}
+		}
+		if len(cfg.Volumes) > 32 {
+			t.Fatalf("%d volumes", len(cfg.Volumes))
+		}
+		if cfg.Memory != nil && (cfg.Memory.TopOwners < 0 || cfg.Memory.TopOwners > 16) {
+			t.Fatalf("top_owners %d", cfg.Memory.TopOwners)
 		}
 		_ = Check(cfg, "/home/user") // must never panic
 	})

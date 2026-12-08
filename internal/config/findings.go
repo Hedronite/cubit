@@ -57,6 +57,8 @@ const (
 	CodeModeEcho        = "mode_echo"
 	CodeHomeUnknown     = "home_unknown"
 	CodeRootIsWorkspace = "root_is_workspace"
+	CodeVolumeMissing   = "volume_missing"
+	CodeOwnerMapKey     = "owner_map_key"
 )
 
 // Codes is every code a finding can carry.
@@ -67,11 +69,12 @@ var Codes = []string{
 	CodeRefusedInside, CodeSameRealPath, CodeIntervalFloor, CodeDurationGE, CodeDuplicateSlug,
 	CodePathInvalid, CodeNotDirectory, CodeRootMissing, CodeRootUnreadable, CodeLooksLikeTarget,
 	CodeModeEcho, CodeHomeUnknown, CodeRootIsWorkspace,
+	CodeVolumeMissing, CodeOwnerMapKey,
 }
 
 // Keys by place. A key valid in one root mode and not another is key_for_mode.
 var (
-	topKeys    = []string{"apiVersion", "host", "declaration", "scan", "refuse", "roots"}
+	topKeys    = []string{"apiVersion", "host", "declaration", "scan", "refuse", "roots", "volumes", "memory"}
 	scanKeys   = []string{"interval", "max_workers"}
 	refuseKeys = []string{"vault", "extra"}
 	rootKeys   = []string{"alias", "path", "mode", "max_files", "max_duration"}
@@ -80,8 +83,11 @@ var (
 		TargetDir:     {"name", "profiles"},
 		CargoHome:     nil,
 		Sccache:       nil,
+		GoModCache:    nil,
+		BunCache:      nil,
+		NpmCache:      nil,
 	}
-	modes = []string{WorkspaceRoot, TargetDir, CargoHome, Sccache}
+	modes = []string{WorkspaceRoot, TargetDir, CargoHome, Sccache, GoModCache, BunCache, NpmCache}
 )
 
 // limit is a numeric bound the schema states, with the default for the fix line.
@@ -94,6 +100,7 @@ var limits = map[string]limit{
 	"max_workspaces":  {1, 256, 64},
 	"max_files":       {1000, 100_000_000, 2_000_000},
 	"max_workers":     {1, 16, 4},
+	"top_owners":      {0, 16, 0},
 }
 
 func sortFindings(fs []Finding) {
@@ -142,6 +149,34 @@ func schemaFindings(c *Config, ve *jsonschema.ValidationError, doc any) []Findin
 	walk(ve.DetailedOutput())
 	if sawNames {
 		out = append(out, namesFindings(c, doc)...)
+		out = append(out, ownerMapFindings(c, doc)...)
+	}
+	return out
+}
+
+// ownerMapFindings checks every memory.owner_map key the way the schema's
+// propertyNames rule does; the validator loses the key and its place, so it is
+// found from the document here.
+func ownerMapFindings(c *Config, doc any) []Finding {
+	var out []Finding
+	ownerMap, _ := valueAt(doc, "/memory/owner_map").(map[string]any)
+	keys := make([]string, 0, len(ownerMap))
+	for k := range ownerMap {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		ok := len(k) >= 1 && len(k) <= 255 && !strings.ContainsAny(k, "/\\\x00") && !strings.Contains(k, "..")
+		if ok {
+			continue
+		}
+		field := "memory.owner_map"
+		line := c.lineFor("/memory/owner_map/" + escapePtr(k))
+		out = append(out, Finding{
+			Code: CodeOwnerMapKey, Severity: Error, Line: line, Field: field, Excerpt: c.excerpt(line),
+			Message: fmt.Sprintf("%s: the key '%s' is not an executable basename", field, k),
+			Fix:     "use a basename with no '/', backslash, NUL or '..' and at most 255 characters.",
+		})
 	}
 	return out
 }
@@ -275,7 +310,7 @@ func rangeFinding(mk func(code, fld, message, fix string) Finding, field, name, 
 	}
 	switch kw {
 	case "maxItems", "maxProperties":
-		return mk(CodeOutOfRange, field, field+" has too many entries", "remove entries: roots allow 32, refuse.extra 64, names 256.")
+		return mk(CodeOutOfRange, field, field+" has too many entries", "remove entries: roots allow 32, volumes 32, refuse.extra 64, names and memory.owner_map 256.")
 	case "minItems":
 		return mk(CodeOutOfRange, field, field+" needs at least one entry", "add a root.")
 	}

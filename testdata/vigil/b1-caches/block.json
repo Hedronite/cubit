@@ -1,0 +1,51 @@
+{
+  "host": "lab",
+  "observed": true,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "disk": {
+    "roots": [
+      {
+        "alias": "bun",
+        "mode": "bun-cache",
+        "bytes": 900000000,
+        "success": true,
+        "partial": false,
+        "top": [],
+        "caches": [
+          {
+            "kind": "bun-cache",
+            "bytes": 900000000
+          }
+        ]
+      },
+      {
+        "alias": "go-mod",
+        "mode": "go-mod-cache",
+        "bytes": 1400000000,
+        "success": true,
+        "partial": false,
+        "top": [],
+        "caches": [
+          {
+            "kind": "go-mod-cache",
+            "bytes": 1400000000
+          }
+        ]
+      },
+      {
+        "alias": "npm",
+        "mode": "npm-cache",
+        "bytes": 2300000000,
+        "success": true,
+        "partial": false,
+        "top": [],
+        "caches": [
+          {
+            "kind": "npm-cache",
+            "bytes": 2300000000
+          }
+        ]
+      }
+    ]
+  }
+}

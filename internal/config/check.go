@@ -150,11 +150,82 @@ func Check(c *Config, home string) []Finding {
 		}
 	}
 
+	checkVolumes(c, home, ref, add)
+
 	for i := range c.Roots {
 		r := &c.Roots[i]
 		add(Info, CodeModeEcho, fmt.Sprintf("roots[%d].mode", i), fmt.Sprintf("roots[%d] '%s': mode %s", i, r.Alias, r.Mode), "")
 	}
 	return finish(fs)
+}
+
+// checkVolumes holds volumes[] to the cross-field rules the schema cannot
+// state: unique aliases, an existing directory, no refused prefix and no two
+// aliases resolving to one real path. It reads only metadata, never a file.
+func checkVolumes(c *Config, home string, ref *contain.Refuser, add func(sev, code, field, msg, fix string)) {
+	type resolved struct {
+		abs, real string
+		comps     []string
+		realComps []string
+	}
+	res := make([]resolved, len(c.Volumes))
+	aliases := map[string]int{}
+	for i := range c.Volumes {
+		v := &c.Volumes[i]
+		at := func(field string) string { return fmt.Sprintf("volumes[%d].%s", i, field) }
+		if j, dup := aliases[v.Alias]; dup {
+			add(Error, CodeDuplicateAlias, at("alias"), fmt.Sprintf("%s '%s' is already used by volumes[%d] (line %d)", at("alias"), v.Alias, j, c.Line(fmt.Sprintf("volumes/%d/alias", j))), "give one of them a distinct alias slug.")
+		} else {
+			aliases[v.Alias] = i
+		}
+		abs, err := ExpandPath(v.Path, home)
+		if err != nil {
+			add(Error, CodePathInvalid, at("path"), fmt.Sprintf("%s: %s", at("path"), err), "write an absolute path, or ~/... with no . or .. parts.")
+			continue
+		}
+		res[i].abs = abs
+		res[i].comps = contain.Components(abs)
+		if class, bad := ref.Inside(res[i].comps); bad {
+			add(Error, CodeRefusedRoot, at("path"), fmt.Sprintf("%s sits inside a %s refuse-list prefix", at("path"), class), "move the volume out of every refused prefix; Cubit will not read inside one.")
+			continue
+		}
+		real, err := contain.ResolvePath(abs, ref)
+		switch {
+		case err == nil:
+			res[i].real = real
+			res[i].realComps = contain.Components(real)
+			if class, bad := ref.Inside(res[i].realComps); bad {
+				add(Error, CodeRefusedRoot, at("path"), fmt.Sprintf("%s resolves through a symlink into a %s refuse-list prefix", at("path"), class), "point the volume at a path outside every refused prefix.")
+				continue
+			}
+			if fi, serr := os.Stat(real); serr == nil && !fi.IsDir() {
+				add(Error, CodeNotDirectory, at("path"), fmt.Sprintf("%s is not a directory", at("path")), "point the volume at a directory or mount point.")
+			} else if serr != nil {
+				if os.IsNotExist(serr) {
+					add(Error, CodeVolumeMissing, at("path"), fmt.Sprintf("%s '%s' does not exist", at(""), v.Alias), "create or mount the directory, or remove the volume entry.")
+				} else {
+					add(Error, CodeRootUnreadable, at("path"), fmt.Sprintf("%s '%s' cannot be resolved now (%s)", at(""), v.Alias, errClass(serr)), "check the mount and its permissions, or remove the volume entry.")
+				}
+			}
+		case errors.Is(err, contain.ErrRefused):
+			add(Error, CodeRefusedRoot, at("path"), fmt.Sprintf("%s resolves through a symlink into a refuse-list prefix", at("path")), "point the volume at a path outside every refused prefix.")
+		case os.IsNotExist(err):
+			add(Error, CodeVolumeMissing, at("path"), fmt.Sprintf("%s '%s' does not exist", at(""), v.Alias), "create or mount the directory, or remove the volume entry.")
+		default:
+			add(Error, CodeRootUnreadable, at("path"), fmt.Sprintf("%s '%s' cannot be resolved now (%s)", at(""), v.Alias, errClass(err)), "check the mount and its permissions, or remove the volume entry.")
+		}
+	}
+	for i := range res {
+		for j := i + 1; j < len(res); j++ {
+			a, b := res[i], res[j]
+			if a.abs == "" || b.abs == "" {
+				continue
+			}
+			if a.real != "" && a.real == b.real {
+				add(Error, CodeSameRealPath, fmt.Sprintf("volumes[%d].path", j), fmt.Sprintf("volumes[%d] '%s' resolves to the same directory as volumes[%d] '%s'; two aliases would report one mount", j, c.Volumes[j].Alias, i, c.Volumes[i].Alias), "drop one of the two volumes, or point it at a different mount.")
+			}
+		}
+	}
 }
 
 func ptr(path string) string {

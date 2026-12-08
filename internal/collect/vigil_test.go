@@ -36,6 +36,7 @@ var oracleCases = []string{
 	"workspace-dropped",
 	"workspace-segment",
 	"caches",
+	"b1-caches",
 }
 
 // topEntries is how many workspaces one root carries.
@@ -302,6 +303,22 @@ func cachesDoc() *scan.Document {
 	)
 }
 
+// b1CachesDoc is the B1 cache expansion: one root per new cache mode, each
+// reporting the one cache kind its mode measures.
+func b1CachesDoc() *scan.Document {
+	return oracleDoc("lab", true,
+		okRoot("go-mod", "go-mod-cache", 1_400_000_000, noWorkspaces(), []scan.Cache{
+			cache("go-mod-cache", 1_400_000_000),
+		}),
+		okRoot("bun", "bun-cache", 900_000_000, noWorkspaces(), []scan.Cache{
+			cache("bun-cache", 900_000_000),
+		}),
+		okRoot("npm", "npm-cache", 2_300_000_000, noWorkspaces(), []scan.Cache{
+			cache("npm-cache", 2_300_000_000),
+		}),
+	)
+}
+
 func oracleDocs() map[string]*scan.Document {
 	return map[string]*scan.Document{
 		"full":              fullDoc(),
@@ -312,6 +329,7 @@ func oracleDocs() map[string]*scan.Document {
 		"workspace-dropped": workspaceDroppedDoc(),
 		"workspace-segment": workspaceSegmentDoc(),
 		"caches":            cachesDoc(),
+		"b1-caches":         b1CachesDoc(),
 	}
 }
 

@@ -249,8 +249,8 @@ func scanRoot(ctx context.Context, spec Spec, env Env, rs RootSpec, claimed map[
 		for _, a := range cargoAreas {
 			units = append(units, unit{rel: a.kind, open: a.path})
 		}
-	case config.Sccache:
-		units = append(units, unit{rel: "sccache"})
+	case config.Sccache, config.GoModCache, config.BunCache, config.NpmCache:
+		units = append(units, unit{rel: rs.Mode})
 	}
 
 	results, err := measure(ctx, spec, wc, top, comps, units)
@@ -271,7 +271,7 @@ func scanRoot(ctx context.Context, spec Spec, env Env, rs RootSpec, claimed map[
 	switch rs.Mode {
 	case config.WorkspaceRoot, config.TargetDir:
 		labelWorkspaces(&out, rs, results)
-	case config.CargoHome, config.Sccache:
+	case config.CargoHome, config.Sccache, config.GoModCache, config.BunCache, config.NpmCache:
 		for _, r := range results {
 			out.Caches = append(out.Caches, Cache{Kind: r.unit.rel, Bytes: r.tally.Bytes})
 			out.Bytes += r.tally.Bytes

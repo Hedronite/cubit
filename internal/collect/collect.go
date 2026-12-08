@@ -270,7 +270,7 @@ func (c *Collector) render(withCounters bool) (string, error) {
 				by["cubit_workspaces"].add(root, itoa(int64(g.WorkspacesFound)))
 				by["cubit_workspaces_unlabeled"].add(root, itoa(int64(g.WorkspacesUnlabeled)))
 				by["cubit_workspaces_unlabeled_bytes"].add(root, itoa(g.WorkspacesUnlabeledBytes))
-			case config.CargoHome, config.Sccache:
+			case config.CargoHome, config.Sccache, config.GoModCache, config.BunCache, config.NpmCache:
 				for _, k := range g.Caches {
 					by["cubit_cache_bytes"].add(join(root, label("kind", k.Kind)), itoa(k.Bytes))
 				}
