@@ -13,15 +13,16 @@ const APIVersion = "cubit.scan/v0"
 
 // Document is cubit.scan/v0. Field order is the order the JSON is written in.
 type Document struct {
-	APIVersion  string    `json:"apiVersion"`
-	GeneratedAt string    `json:"generated_at"`
-	Observed    bool      `json:"observed"`    // at least one root was usable
-	ValidFor    int       `json:"valid_for"`   // seconds the producer stands behind the document, >= 1
-	Declaration *string   `json:"declaration"` // from the config; null when undeclared
-	Host        string    `json:"host,omitempty"`
-	Roots       []Root    `json:"roots"`
-	Caps        DocCaps   `json:"caps"`
-	Warnings    []Warning `json:"warnings"`
+	APIVersion  string     `json:"apiVersion"`
+	GeneratedAt string     `json:"generated_at"`
+	Observed    bool       `json:"observed"`    // at least one root was usable
+	ValidFor    int        `json:"valid_for"`   // seconds the producer stands behind the document, >= 1
+	Declaration *string    `json:"declaration"` // from the config; null when undeclared
+	Host        string     `json:"host,omitempty"`
+	Roots       []Root     `json:"roots"`
+	Caps        DocCaps    `json:"caps"`
+	Warnings    []Warning  `json:"warnings"`
+	Resources   []Resource `json:"resources,omitempty"`
 }
 
 // DocCaps are the process-wide caps.
@@ -95,6 +96,20 @@ type Warning struct {
 	Root   string `json:"root"`
 	Reason string `json:"reason"`
 	Count  int    `json:"count"`
+}
+
+// Resource is one host resource row: a configured volume, a cache, or host
+// memory. It is emitted only when volumes or memory are configured, so a legacy
+// document has no resources key at all.
+type Resource struct {
+	ResourceKind string   `json:"resource_kind"`
+	Subject      string   `json:"subject"`
+	Owner        string   `json:"owner"`
+	Used         int64    `json:"used"`
+	Limit        int64    `json:"limit"`
+	Reclaimable  int64    `json:"reclaimable"`
+	Observed     bool     `json:"observed"`
+	Warnings     []string `json:"warnings"`
 }
 
 // JSON renders the document: two-space indent, trailing newline. Output is

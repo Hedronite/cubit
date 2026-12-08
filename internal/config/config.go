@@ -38,6 +38,9 @@ const (
 	TargetDir     = "target-dir"
 	CargoHome     = "cargo-home"
 	Sccache       = "sccache"
+	GoModCache    = "go-mod-cache"
+	BunCache      = "bun-cache"
+	NpmCache      = "npm-cache"
 )
 
 // Severity of a Finding.
@@ -101,9 +104,24 @@ type Config struct {
 	Scan        ScanCfg   `yaml:"scan"`
 	Refuse      RefuseCfg `yaml:"refuse"`
 	Roots       []Root    `yaml:"roots"`
+	Volumes     []Volume  `yaml:"volumes"`
+	Memory      *Memory   `yaml:"memory"`
 
 	lines  map[string]int // "roots/2/alias" -> 1-based line
 	source []string
+}
+
+// Volume is one filesystem headroom probe in `volumes:`.
+type Volume struct {
+	Alias string `yaml:"alias"`
+	Path  string `yaml:"path"`
+}
+
+// Memory is the optional host memory collector in `memory:`.
+type Memory struct {
+	Enabled   bool              `yaml:"enabled"`
+	TopOwners int               `yaml:"top_owners"`
+	OwnerMap  map[string]string `yaml:"owner_map"`
 }
 
 // ScanCfg is the `scan:` block.
@@ -183,7 +201,11 @@ func (r *Root) EffectiveMaxWorkspaces() int {
 
 // EmitProfiles is whether the per-profile breakdown is on (the default).
 func (r *Root) EmitProfiles() bool {
-	return r.Mode != CargoHome && r.Mode != Sccache && (r.Profiles == nil || *r.Profiles)
+	switch r.Mode {
+	case CargoHome, Sccache, GoModCache, BunCache, NpmCache:
+		return false
+	}
+	return r.Profiles == nil || *r.Profiles
 }
 
 // WorkspaceName is the one workspace's name for a target-dir root.

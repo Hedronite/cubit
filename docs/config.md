@@ -14,6 +14,8 @@ Cubit reads one YAML file, `cubit.config/v0`. It is decoded strictly: an unknown
 | `refuse.vault` | none | A vault prefix to refuse, reported by alias only. |
 | `refuse.extra` | none | More refused prefixes. They only add to [the built-in list](refuse-list.md), and are matched both as written and with symlinks resolved. |
 | `roots` | required | One to 32 roots. |
+| `volumes` | none | Up to 32 filesystem headroom probes: `{alias, path}`. The alias is the only name reported. |
+| `memory` | none | Optional host memory collector: `{enabled, top_owners, owner_map}`. Absent or disabled emits no memory row. |
 
 ## Roots
 
@@ -27,10 +29,23 @@ Every root has an `alias` (the `root` label, a slug), a `path` (absolute, or `~/
 | `target-dir` | one target dir (a shared `CARGO_TARGET_DIR`, or a workspace's own), reported as a single workspace | `name` (default: the alias), `profiles` |
 | `cargo-home` | `CARGO_HOME`: registry index, cache and source, git db and checkouts, `bin` | none |
 | `sccache` | an sccache directory | none |
+| `go-mod-cache` | a Go module cache root | none |
+| `bun-cache` | a Bun cache root | none |
+| `npm-cache` | an npm cache root | none |
 
 Discovery never descends into a discovered `target/`, `.git` or `node_modules`. A workspace member with no `target/` of its own is not a workspace; the one that has it is.
 
 A shared `CARGO_TARGET_DIR` leaves no per-workspace directory to label. Cubit reports it as one workspace named in config and never invents attribution. To keep both the shared cache and the attribution, give each workspace its own `CARGO_TARGET_DIR=$root/<name>` and point a `workspace-root` at `$root`.
+
+The cache modes (`cargo-home`, `sccache`, `go-mod-cache`, `bun-cache`, `npm-cache`) measure one fixed cache each. They walk through the same `os.Root` containment, refuse list, foreign-device skip, hardlink dedupe and per-root caps as a workspace: none follows a symlinked area out of its root. A `go-mod-cache` root reports one `caches[]` entry of kind `go-mod-cache`, and likewise for Bun and npm. Legacy configs that use none of these modes produce byte-identical documents.
+
+## Volumes
+
+`volumes[]` names filesystem headroom probes, up to 32, each with an alias slug and a path. The alias is what appears in `resources[]` and the volume metrics; the path never leaves the config. `cubit validate` requires each path to exist, resolve outside every refused prefix, be a directory, and resolve to a distinct real path from every other volume; aliases must be unique. A volume never colours `overall` or any verdict: it is a data row.
+
+## Memory
+
+`memory` enables the host memory collector. `top_owners` is 0 to 16 (default 0); `owner_map` maps an executable basename to an owner slug. A basename key may not hold `/`, a backslash, NUL or `..`, and a value is a slug. The collector reads executable basename and numeric uid only: never `cmdline`, `argv`, `environ` or `cwd`. A process with no entry in `owner_map` is bucketed as `other`. Memory is a data row: it never colours `overall` or any verdict.
 
 ## Workspace labels
 
@@ -54,6 +69,7 @@ Beyond the schema, and all at once rather than stopping at the first error, each
 - a refused prefix inside a root (an info line, since it is legal);
 - two roots that resolve to the same real path;
 - two `names` entries that declare the same slug, or a declared slug equal to a derived label;
+- a volume alias used twice, a volume path that is missing, not a directory, inside a refused prefix, or shared by two aliases' real path;
 - `scan.interval` under 30s, or a root's `max_duration` at or above it;
 - a `workspace-root` whose top level looks like a target dir (`debug/` or `release/` present): a warning that suggests `mode: target-dir`. `mode` is always required; Cubit never guesses it. A scan that finds no workspaces under a `workspace-root` reports a `no_workspaces` warning for the same reason.
 
@@ -74,7 +90,7 @@ Every finding `validate` or `scan` reports carries a stable `code`, shown in `cu
 | `slug_pattern` | error | An alias, `host` or slug outside the grammar. The fix suggests one. |
 | `path_relative` | error | A path that is not absolute or `~/…`. |
 | `bad_duration` | error | A duration outside the grammar. |
-| `bad_enum` | error | `mode` is not one of the four. The fix names the closest. |
+| `bad_enum` | error | `mode` is not one of the seven. The fix names the closest. |
 | `out_of_range` | error | A number or list outside its limits. |
 | `names_key` | error | A `names` key that is not a usable relative path. |
 | `wrong_type` | error | A value of the wrong type. |
@@ -89,6 +105,8 @@ Every finding `validate` or `scan` reports carries a stable `code`, shown in `cu
 | `duration_ge_interval` | error | A root's `max_duration` at or above `scan.interval`. |
 | `duplicate_slug` | error | Two `names` entries declare one slug, or a declared slug equals a derived label. |
 | `home_unknown` | error | A `~/` refuse entry and no home directory. |
+| `volume_missing` | error | A volume's path does not exist now. |
+| `owner_map_key` | error | A `memory.owner_map` key with `/`, a backslash, NUL or `..`, or outside 1–255 characters. |
 | `root_missing` | warning | A root's path does not exist now. A scan reports `root_missing`. |
 | `root_unreadable` | warning | A root's path cannot be resolved now. |
 | `root_is_workspace` | warning | A `workspace-root` that is itself a Cargo workspace (holds `Cargo.toml` and `target/`): it measures the workspaces below it, so it finds none. Point a `target-dir` root at its `target/`. |
@@ -103,5 +121,5 @@ Every finding `validate` or `scan` reports carries a stable `code`, shown in `cu
 - **`max_files` bounds entries read, not syscalls.** `max_duration` is the bound on wall time and so on syscalls. Workspace discovery and the measurement of the workspaces it finds share one `max_files` budget, so a `workspace-root` measures with what discovery left. `max_duration` is checked between entries: a hung filesystem can hold one directory read past it, so the cap bounds responsiveness, not a stalled mount. Alert on `cubit_scan_duration_seconds` for that.
 - **`workspaces_found` counts the workspaces that were measured.** One that was found but could not be measured (removed, swapped, refused) or that duplicates an earlier target is in `skipped[]`, not in the count.
 - **A symlinked `target/`** is followed through every hop that stays inside its root, with the refuse list checked on each hop (up to 40 hops). One that leaves the root, is absolute, loops, or lands on a refused path is skipped as `symlink_escape`, `symlink_loop` or `refused`. To measure a shared target that workspaces link to from outside their root, give it its own `target-dir` root.
-- **A symlinked cache area** under `cargo-home` (for example `registry/cache` linked to another disk) is not followed. It reads zero and counts as `symlink_escape`. Point a `target-dir`-style root at the real location instead.
+- **A symlinked cache area** under `cargo-home` (for example `registry/cache` linked to another disk) is not followed. It reads zero and counts as `symlink_escape`. Point a `target-dir`-style root at the real location instead. The same applies to a symlinked cache root in any cache mode.
 - **Names case.** The refuse list folds case with Unicode lowercasing and does not normalize Unicode; an APFS volume that matches names by normalization could still show a spelling the list does not.

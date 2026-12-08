@@ -126,7 +126,7 @@ func check(t *testing.T, d *Document, tmpDirs ...string) []byte {
 		}
 	}
 	for _, r := range d.Roots {
-		if r.Success && r.Mode != config.CargoHome && r.Mode != config.Sccache {
+		if r.Success && !cacheMode(r.Mode) {
 			var sum int64
 			for _, w := range r.Workspaces {
 				sum += w.Bytes
@@ -144,7 +144,7 @@ func check(t *testing.T, d *Document, tmpDirs ...string) []byte {
 				t.Errorf("%s: %d labelled + %d unlabeled != %d found", r.Alias, len(r.Workspaces), r.WorkspacesUnlabeled, r.WorkspacesFound)
 			}
 		}
-		if r.Success && (r.Mode == config.CargoHome || r.Mode == config.Sccache) {
+		if r.Success && cacheMode(r.Mode) {
 			var sum int64
 			for _, c := range r.Caches {
 				sum += c.Bytes
@@ -164,6 +164,15 @@ func check(t *testing.T, d *Document, tmpDirs ...string) []byte {
 		}
 	}
 	return b
+}
+
+// cacheMode is the set of modes whose bytes are a sum of caches.
+func cacheMode(mode string) bool {
+	switch mode {
+	case config.CargoHome, config.Sccache, config.GoModCache, config.BunCache, config.NpmCache:
+		return true
+	}
+	return false
 }
 
 // du is an independent figure for a directory: lstat blocks, hardlinks once.
@@ -720,5 +729,48 @@ func TestRelPathsNeverReachTheDocumentAsPaths(t *testing.T) {
 	r := rootOf(doc, "p")
 	if got := r.Workspaces[0].Name; got != "weird_name/__n__code/p" || !regexp.MustCompile(`^[a-z0-9._-]+(/[a-z0-9._-]+)*$`).MatchString(got) {
 		t.Errorf("label %q", got)
+	}
+}
+
+// TestNewCacheModes: go-mod-cache, bun-cache and npm-cache walk exactly as
+// sccache does: one unit, one cache kind, no workspaces and no profiles.
+func TestNewCacheModes(t *testing.T) {
+	for _, mode := range []string{config.GoModCache, config.BunCache, config.NpmCache} {
+		t.Run(mode, func(t *testing.T) {
+			d := tmp(t)
+			put(t, d, "ab/cd/entry", 40_000)
+			doc := run(t, spec(t, RootSpec{Alias: "cache", Mode: mode, Path: d, MaxFiles: 2_000_000, MaxDuration: time.Minute}), env())
+			check(t, doc, d)
+			r := rootOf(doc, "cache")
+			if len(r.Caches) != 1 || r.Caches[0].Kind != mode || r.Bytes != du(t, d) {
+				t.Errorf("%+v vs du %d", r, du(t, d))
+			}
+			if r.ProfilesEmitted || r.WorkspacesFound != 0 || r.DiscoveryDepth != nil {
+				t.Errorf("%+v", r)
+			}
+			if doc.Resources != nil {
+				t.Errorf("resources emitted without volumes or memory: %+v", doc.Resources)
+			}
+		})
+	}
+}
+
+// TestResourcesDecodeAndStayOmitted: a document may carry resources[], and a
+// document without them still renders no resources key at all.
+func TestResourcesDecodeAndStayOmitted(t *testing.T) {
+	if bytes.Contains(exampleScan(t), []byte(`"resources"`)) {
+		t.Fatal("examples/scan.json carries resources")
+	}
+	body := []byte(`{"apiVersion":"cubit.scan/v0","generated_at":"2026-01-15T12:00:00Z","roots":[],"caps":{"max_workers":1,"depth_guard":64},"warnings":[],"resources":[{"resource_kind":"memory","subject":"host","owner":"host","used":10,"limit":20,"reclaimable":0,"observed":true,"warnings":[]}]}`)
+	doc, err := Decode(bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Resources) != 1 || doc.Resources[0].ResourceKind != "memory" || !doc.Resources[0].Observed {
+		t.Fatalf("%+v", doc.Resources)
+	}
+	out, err := Normalize(body)
+	if err != nil || !bytes.Contains(out, []byte(`"resources"`)) {
+		t.Fatalf("round trip: %v\n%s", err, out)
 	}
 }

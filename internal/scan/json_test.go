@@ -47,6 +47,8 @@ func FuzzScanJSON(f *testing.F) {
 	f.Add([]byte(`{}`))
 	f.Add([]byte(`[]`))
 	f.Add([]byte(`{"roots":[{"alias":"a","bytes":9223372036854775807,"duration_seconds":1e-7,"workspaces":null}]}`))
+	f.Add([]byte(`{"apiVersion":"cubit.scan/v0","generated_at":"2026-01-15T12:00:00Z","roots":[],"caps":{"max_workers":1,"depth_guard":64},"warnings":[],"resources":[{"resource_kind":"volume","subject":"scratch","owner":"scratch","used":1,"limit":2,"reclaimable":0,"observed":true,"warnings":["partial"]}]}`))
+	f.Add([]byte(`{"apiVersion":"cubit.scan/v0","generated_at":"2026-01-15T12:00:00Z","roots":[{"alias":"g","mode":"go-mod-cache","caches":[{"kind":"go-mod-cache","bytes":1}]},{"alias":"b","mode":"bun-cache","caches":[{"kind":"bun-cache","bytes":2}]},{"alias":"n","mode":"npm-cache","caches":[{"kind":"npm-cache","bytes":3}]}],"caps":{"max_workers":1,"depth_guard":64},"warnings":[]}`))
 	f.Fuzz(func(t *testing.T, in []byte) {
 		once, err := Normalize(in)
 		if err != nil {

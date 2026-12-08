@@ -67,7 +67,9 @@
             "looks_like_target",
             "mode_echo",
             "home_unknown",
-            "root_is_workspace"
+            "root_is_workspace",
+            "volume_missing",
+            "owner_map_key"
           ]
         },
         "severity": {

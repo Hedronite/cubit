@@ -543,3 +543,30 @@ func TestRootInfoCarriesTheModeFromTheFirstScan(t *testing.T) {
 		}
 	}
 }
+
+// TestNewCacheModesRenderTheirSeries: each B1 cache mode publishes its cache
+// bytes under its own kind and its mode in cubit_root_info.
+func TestNewCacheModesRenderTheirSeries(t *testing.T) {
+	modes := []string{"go-mod-cache", "bun-cache", "npm-cache"}
+	c := New(info, nil)
+	roots := make([]scan.Root, 0, len(modes))
+	for i, mode := range modes {
+		alias := "cache-" + string(rune('a'+i))
+		r := root(alias, mode, true, false, int64(i+1)*1000)
+		r.Caches = []scan.Cache{{Kind: mode, Bytes: int64(i+1) * 1000}}
+		roots = append(roots, r)
+	}
+	mustUpdate(t, c, &scan.Document{Roots: roots}, t0)
+	text := string(c.Gauges())
+	for i, mode := range modes {
+		alias := "cache-" + string(rune('a'+i))
+		want := `cubit_cache_bytes{root="` + alias + `",kind="` + mode + `"} ` + itoa(int64(i+1)*1000)
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in metrics", want)
+		}
+		want = `cubit_root_info{root="` + alias + `",mode="` + mode + `"} 1`
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in metrics", want)
+		}
+	}
+}
