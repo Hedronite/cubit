@@ -1,0 +1,14 @@
+PLAN  total reclaimable 47G (50000000000 bytes)
+
+KIND       SUBJECT             ITEM            RECLAIMABLE  SIZE  SAFETY  HINT
+workspace  app-cli             target          21000000000   20G  review  target_reclaimable
+profile    app-cli             incremental      9000000000  8.4G  review  incremental_reclaimable
+workspace  libs/core           target           6500000000  6.1G  review  target_reclaimable
+profile    libs/core           incremental      4500000000  4.2G  review  incremental_reclaimable
+cache      example-cargo-home  git-db           3000000000  2.8G  safe    cache_reclaimable
+cache      example-cargo-home  registry-cache   2500000000  2.3G  safe    cache_reclaimable
+cache      example-cargo-home  git-checkouts    2000000000  1.9G  safe    cache_reclaimable
+cache      example-cargo-home  cargo-bin         500000000  477M  safe    cache_reclaimable
+cache      example-cargo-home  registry-index    500000000  477M  safe    cache_reclaimable
+cache      example-cargo-home  registry-src      500000000  477M  safe    cache_reclaimable
+warning: partial_scan

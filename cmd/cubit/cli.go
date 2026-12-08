@@ -69,6 +69,7 @@ Prometheus metrics. It measures; it never cleans.`,
 	root.CompletionOptions.DisableDefaultCmd = true
 
 	root.AddCommand(scanCmd(&configFile, stdout, stderr))
+	root.AddCommand(planCmd(&configFile, stdout, stderr))
 	root.AddCommand(validateCmd(&configFile, stdout, stderr))
 	root.AddCommand(versionCmd(stdout))
 	root.AddCommand(serveCmd(&configFile, stderr))

@@ -40,3 +40,17 @@ roots:
   - alias: example-sccache
     path: ~/.cache/sccache
     mode: sccache
+
+# Optional filesystem headroom probes; the alias is the only name reported.
+# volumes:
+#   - alias: example-scratch
+#     path: /srv/example/scratch
+
+# Optional host memory collector. top_owners maps executable basenames to
+# declared owner slugs; unmapped processes fold into `other`.
+# memory:
+#   enabled: true
+#   top_owners: 4
+#   owner_map:
+#     cargo: builder
+#     rustc: builder
