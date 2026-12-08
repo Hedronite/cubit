@@ -2,6 +2,20 @@
 
 All notable changes to Cubit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Before 1.0 the three document contracts (`cubit.config/v0`, `cubit.scan/v0`, `cubit.validate/v0`) and the metric names change only by addition.
 
+## [Unreleased]
+
+### Added
+
+- `cubit.config/v0`: cache modes `go-mod-cache`, `bun-cache` and `npm-cache`; optional `volumes[]` headroom probes; optional `memory` with `top_owners` and a declared `owner_map`.
+- `cubit.scan/v0`: the three cache kinds and optional `resources[]` for configured volumes and host memory. A legacy config without them keeps its document and metric set unchanged.
+- `cubit plan [--config FILE | --from-scan FILE] [--json]`: a read-only `cubit.plan/v0` with closed-enum hints, `safe` caches and `review` targets. It emits no shell command, no path and no metric, and changes nothing on disk.
+- `internal/plan`, `internal/volume` and `internal/memory` collectors, including CGO-free Darwin host-memory and process readers.
+
+### Changed
+
+- The embedded schema set gains `cubit.plan.v0`; `examples/plan.json` and the plan help/table goldens document it.
+- `docs/{cli,config,metrics,vigil}.md` describe the B1 cache modes, resources and plan.
+
 ## v0.1.2
 
 This release adds the push client for Vigil. Cubit's own documents are unchanged: `cubit.scan/v0` is the same as in v0.1.1.

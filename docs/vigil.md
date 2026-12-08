@@ -37,7 +37,7 @@ Every other answer is a failure that names the HTTP status and, when Vigil sent 
 
 A failed push from `scan` exits 8, after every other output is written: the scan result is still printed and still valid, and the failure is one line on stderr. A failed push from `serve` is logged and the next scan pushes again. Only the first failure of a streak is logged, then one line when a push succeeds again, so a long outage does not fill the log.
 
-With `--push` absent, Cubit's output is byte-identical to before.
+With `--push` absent, Cubit's output is byte-identical to before. `cubit plan` is never pushed: a reclaim plan is local advice, and it changes nothing and reaches no authority.
 
 ### Prometheus is an optional sink
 

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Hedronite/cubit/internal/config"
+	"github.com/Hedronite/cubit/internal/plan"
 	"github.com/Hedronite/cubit/internal/scan"
 )
 
@@ -177,6 +178,35 @@ func fixFor(reason, alias, file string) string {
 		return "check permissions on the path of root " + alias + " in " + file + ", and that it is a directory"
 	}
 	return "see docs/metrics.md"
+}
+
+// Plan writes the human plan table. It names labels and closed-enum hints
+// only; no path and no command appears.
+func Plan(w io.Writer, p plan.Plan) {
+	fmt.Fprintf(w, "PLAN  total reclaimable %s (%d bytes)\n", Human(p.TotalReclaimableBytes), p.TotalReclaimableBytes)
+	if len(p.Items) == 0 {
+		fmt.Fprintln(w, "no reclaimable candidates")
+	}
+	type row struct{ kind, subject, item, bytes, size, safety, hint string }
+	rows := []row{}
+	for _, it := range p.Items {
+		rows = append(rows, row{it.Kind, it.Subject, it.Item, strconv.FormatInt(it.ReclaimableBytes, 10), Human(it.ReclaimableBytes), string(it.Safety), string(it.Hint)})
+	}
+	if len(rows) > 0 {
+		head := row{"KIND", "SUBJECT", "ITEM", "RECLAIMABLE", "SIZE", "SAFETY", "HINT"}
+		var wk, wsu, wi, wb, wz, wsa int
+		for _, r := range append([]row{head}, rows...) {
+			wk, wsu = max(wk, len(r.kind)), max(wsu, len(r.subject))
+			wi, wb, wz, wsa = max(wi, len(r.item)), max(wb, len(r.bytes)), max(wz, len(r.size)), max(wsa, len(r.safety))
+		}
+		fmt.Fprintln(w)
+		for _, r := range append([]row{head}, rows...) {
+			fmt.Fprintln(w, strings.TrimRight(pad(r.kind, wk)+"  "+pad(r.subject, wsu)+"  "+pad(r.item, wi)+"  "+padLeft(r.bytes, wb)+"  "+padLeft(r.size, wz)+"  "+pad(r.safety, wsa)+"  "+r.hint, " "))
+		}
+	}
+	for _, warning := range p.Warnings {
+		fmt.Fprintf(w, "warning: %s\n", warning)
+	}
 }
 
 // Findings writes config findings in the house style: file, line and the

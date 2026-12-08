@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Hedronite/cubit/internal/config"
+	"github.com/Hedronite/cubit/internal/plan"
 	"github.com/Hedronite/cubit/internal/scan"
 )
 
@@ -168,6 +169,21 @@ func TestResourcesSectionAppearsOnlyWhenConfigured(t *testing.T) {
 	for _, want := range []string{"RESOURCE", "scratch", "host", "unobservable"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("resources table lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// TestPlanTableOfTheExampleDocument pins the human plan; the JSON is the
+// contract, and the table only restates it.
+func TestPlanTableOfTheExampleDocument(t *testing.T) {
+	p := plan.Build(*example(t))
+	var b bytes.Buffer
+	Plan(&b, p)
+	golden(t, "plan.golden", b.String())
+	out := b.String()
+	for _, want := range []string{"PLAN  total reclaimable", "KIND", "SUBJECT", "RECLAIMABLE", "SAFETY", "HINT", "cache_reclaimable", "target_reclaimable"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("plan table lacks %q:\n%s", want, out)
 		}
 	}
 }

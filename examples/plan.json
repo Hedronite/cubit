@@ -1,0 +1,91 @@
+{
+  "apiVersion": "cubit.plan/v0",
+  "generated_at": "2026-01-15T12:00:00Z",
+  "host": "build-example",
+  "total_reclaimable_bytes": 50000000000,
+  "items": [
+    {
+      "kind": "workspace",
+      "subject": "app-cli",
+      "item": "target",
+      "reclaimable_bytes": 21000000000,
+      "safety": "review",
+      "hint": "target_reclaimable"
+    },
+    {
+      "kind": "profile",
+      "subject": "app-cli",
+      "item": "incremental",
+      "reclaimable_bytes": 9000000000,
+      "safety": "review",
+      "hint": "incremental_reclaimable"
+    },
+    {
+      "kind": "workspace",
+      "subject": "libs/core",
+      "item": "target",
+      "reclaimable_bytes": 6500000000,
+      "safety": "review",
+      "hint": "target_reclaimable"
+    },
+    {
+      "kind": "profile",
+      "subject": "libs/core",
+      "item": "incremental",
+      "reclaimable_bytes": 4500000000,
+      "safety": "review",
+      "hint": "incremental_reclaimable"
+    },
+    {
+      "kind": "cache",
+      "subject": "example-cargo-home",
+      "item": "git-db",
+      "reclaimable_bytes": 3000000000,
+      "safety": "safe",
+      "hint": "cache_reclaimable"
+    },
+    {
+      "kind": "cache",
+      "subject": "example-cargo-home",
+      "item": "registry-cache",
+      "reclaimable_bytes": 2500000000,
+      "safety": "safe",
+      "hint": "cache_reclaimable"
+    },
+    {
+      "kind": "cache",
+      "subject": "example-cargo-home",
+      "item": "git-checkouts",
+      "reclaimable_bytes": 2000000000,
+      "safety": "safe",
+      "hint": "cache_reclaimable"
+    },
+    {
+      "kind": "cache",
+      "subject": "example-cargo-home",
+      "item": "cargo-bin",
+      "reclaimable_bytes": 500000000,
+      "safety": "safe",
+      "hint": "cache_reclaimable"
+    },
+    {
+      "kind": "cache",
+      "subject": "example-cargo-home",
+      "item": "registry-index",
+      "reclaimable_bytes": 500000000,
+      "safety": "safe",
+      "hint": "cache_reclaimable"
+    },
+    {
+      "kind": "cache",
+      "subject": "example-cargo-home",
+      "item": "registry-src",
+      "reclaimable_bytes": 500000000,
+      "safety": "safe",
+      "hint": "cache_reclaimable"
+    }
+  ],
+  "warnings": [
+    "partial_scan"
+  ]
+}

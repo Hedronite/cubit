@@ -51,6 +51,9 @@ These are closed enums, and the schemas use the same values. A new value is a co
 
 Only `root`, `workspace`, `volume` and `owner` carry text from the operator. `root` and `volume` are config aliases. `workspace` is a declared name or the sanitized relative path under the root, at most 64 bytes, capped at `max_workspaces` per root; `owner` is a slug from `memory.owner_map` or `other`. None is an absolute path. There is no `host` label (Prometheus already sets `instance`), and no label ever holds an absolute filesystem path.
 
+`cubit plan` emits no metric: a plan is read-only advice from one scan document,
+and its total and items live in `cubit.plan/v0` only.
+
 ## What each value means
 
 - **Allocated, not apparent.** Sizes are `st_blocks * 512`, the figure `du` reports. APFS clones make it approximate. `cubit_root_bytes` is not comparable to `du -s <root>`: it counts only the measured parts (targets and caches), not source trees and not skipped subtrees.

@@ -1,0 +1,18 @@
+Print a read-only reclaim plan from a config or an existing scan document.
+
+It takes exactly one source: --config FILE scans the configured roots once,
+read-only, then plans; --from-scan FILE reads one cubit.scan/v0 (at most 16 MiB,
+strictly validated) and plans it. The plan is cubit.plan/v0: closed-enum hints,
+safe or review, never a shell command and never a path. It changes nothing on
+disk. --json prints the plan alone on stdout.
+
+Usage:
+  cubit plan [flags]
+
+Flags:
+      --from-scan FILE   read one FILE holding cubit.scan/v0 instead of scanning
+  -h, --help             help for plan
+      --json             print cubit.plan/v0 instead of the human table
+
+Global Flags:
+      --config string   config file (default "cubit.yaml")

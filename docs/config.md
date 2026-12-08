@@ -122,6 +122,16 @@ Every finding `validate` or `scan` reports carries a stable `code`, shown in `cu
 | `refused_inside` | info | A refused prefix lies inside a root. Legal: it is skipped and counted. |
 | `mode_echo` | info | The root's resolved mode, one line per root. |
 
+## Planning
+
+`cubit plan` derives a read-only `cubit.plan/v0` from a scan, either by scanning
+the config once or from `--from-scan`. It never changes a file. Caches are
+`safe`; workspace targets and incremental profiles are `review`. Hints are a
+closed enum from [`schemas/cubit.plan.v0.schema.json`](../schemas/cubit.plan.v0.schema.json):
+`cache_reclaimable`, `target_reclaimable`, `incremental_reclaimable` and
+`workspace_review`. It emits no shell command and no path, and it writes no
+metric.
+
 ## Measuring notes
 
 - **Hardlinks** are counted once per workspace (or cache area), not across them. A file hardlinked into two workspaces counts in both, so a root can total more than `du -s` of the same directories. The reason is determinism: one unit is walked by one goroutine in name order, so which workspace owns a link never depends on timing. A unit's hardlink set holds about a million entries; beyond that, later hardlinks are counted and reported as `dedupe_overflow`.

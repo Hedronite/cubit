@@ -96,6 +96,35 @@ A partial scan's sizes are lower bounds. A failed root keeps its last-good value
 
 With `--push URL --token-file FILE`, the same bytes `--json` prints are POSTed to Vigil's testimony route after the table or document and after any `--textfile-dir` write. The token comes from a regular file of mode `0600` or tighter, never from argv or the environment. The URL is `http` or `https` with no user information, query or fragment; plain `http` belongs only on an encrypted link. One attempt is made with a 10 s deadline, a redirect is never followed, and at most 64 KiB of the answer is read. A 202 carrying a `vigil.receipt/v0` is success; anything else, including a 409 `stale_testimony`, fails the push. A failed push exits 8 after the document is printed. See [vigil.md](vigil.md) for the block and the answers.
 
+## `cubit plan`
+
+```
+Print a read-only reclaim plan from a config or an existing scan document.
+
+The plan is cubit.plan/v0: closed-enum hints, safe or review, never a shell
+command and never a path. It changes nothing on disk.
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--config FILE` | scan the configured roots once, read-only, then plan. Exactly one of `--config` and `--from-scan` is required |
+| `--from-scan FILE` | read one `cubit.scan/v0` (at most 16 MiB, strictly validated against the schema) and plan it |
+| `--json` | the `cubit.plan/v0` document alone on stdout |
+
+The human table names each candidate's `KIND` (`cache`, `workspace` or
+`profile`), `SUBJECT`, `ITEM`, `RECLAIMABLE` bytes, `SIZE`, `SAFETY` and
+`HINT`. Caches are `safe`; workspace targets and incremental profiles are
+`review`. Items sort largest first, then by kind, subject and item; the total is
+the exact sum. Warnings are `no_candidates`, `unobserved_root` and
+`partial_scan`. A plan built from `--config` leaves every file and directory in
+the scanned tree unchanged.
+
+`--from-scan` refuses a file over 16 MiB, malformed JSON, or a document the
+embedded `cubit.scan/v0` schema refuses, with exit 4. Passing both sources or
+neither is exit 3. `--json` output validates against
+[`schemas/cubit.plan.v0.schema.json`](../schemas/cubit.plan.v0.schema.json);
+`examples/plan.json` is one.
+
 ## `cubit serve`
 
 ```

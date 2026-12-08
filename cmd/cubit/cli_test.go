@@ -54,6 +54,7 @@ func TestHelpSnapshots(t *testing.T) {
 	for name, args := range map[string][]string{
 		"help-cubit.golden":    {"--help"},
 		"help-scan.golden":     {"scan", "--help"},
+		"help-plan.golden":     {"plan", "--help"},
 		"help-validate.golden": {"validate", "--help"},
 		"help-version.golden":  {"version", "--help"},
 		"help-serve.golden":    {"serve", "--help"},
@@ -128,6 +129,27 @@ func TestConfigErrorsAreExit4WithNothingOnStdout(t *testing.T) {
 			t.Errorf("refused root: %d %q %q", code, out, errOut)
 		}
 	}
+}
+
+func planSchema(t *testing.T) *jsonschema.Schema {
+	t.Helper()
+	var meta struct {
+		ID string `json:"$id"`
+	}
+	json.Unmarshal(schemas.Plan, &meta)
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schemas.Plan))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := jsonschema.NewCompiler()
+	if err := c.AddResource(meta.ID, doc); err != nil {
+		t.Fatal(err)
+	}
+	s, err := c.Compile(meta.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
 
 func scanSchema(t *testing.T) *jsonschema.Schema {
@@ -477,5 +499,123 @@ func TestScanTextfileWorldWritableDirIsExit4(t *testing.T) {
 	code, out, errOut := exec(t, "scan", "--config", cfg, "--textfile-dir", dir)
 	if code != 4 || out != "" || !strings.Contains(errOut, "writable by everyone (mode 0777)") {
 		t.Errorf("%d %q %q", code, out, errOut)
+	}
+}
+
+func TestPlanSourceSelectionAndJSON(t *testing.T) {
+	for _, args := range [][]string{
+		{"plan"},
+		{"plan", "--config", "cubit.yaml", "--from-scan", "../../examples/scan.json"},
+	} {
+		code, out, errOut := exec(t, args...)
+		if code != exitUsage || out != "" || !strings.Contains(errOut, "exactly one") {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, out, errOut)
+		}
+	}
+
+	code, out, errOut := exec(t, "plan", "--from-scan", "../../examples/scan.json", "--json")
+	if code != 0 || errOut != "" {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	var raw any
+	if err := json.Unmarshal([]byte(out), &raw); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
+	}
+	if err := planSchema(t).Validate(raw); err != nil {
+		t.Fatalf("plan does not validate: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "/srv/") || strings.Contains(out, "exec ") {
+		t.Fatalf("plan carries a path or command:\n%s", out)
+	}
+
+	code, human, errOut := exec(t, "plan", "--from-scan", "../../examples/scan.json")
+	if code != 0 || errOut != "" || !strings.Contains(human, "PLAN  total reclaimable") {
+		t.Fatalf("human: exit %d, stderr %q, stdout %q", code, errOut, human)
+	}
+}
+
+func TestPlanFromScanRefusals(t *testing.T) {
+	bad := filepath.Join(t.TempDir(), "bad.json")
+	if err := os.WriteFile(bad, []byte(`{"apiVersion":"cubit.scan/v0","unknown":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := exec(t, "plan", "--from-scan", bad, "--json")
+	if code != exitConfig || out != "" || !strings.Contains(errOut, "not cubit.scan/v0") {
+		t.Errorf("bad scan: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+
+	big := filepath.Join(t.TempDir(), "big.json")
+	if err := os.WriteFile(big, bytes.Repeat([]byte(" "), 16<<20+1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut = exec(t, "plan", "--from-scan", big, "--json")
+	if code != exitConfig || out != "" || !strings.Contains(errOut, "larger than") {
+		t.Errorf("big scan: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+}
+
+type snapshotEntry struct {
+	Mode    os.FileMode
+	Size    int64
+	ModTime int64
+	Body    string
+}
+
+func snapshotTree(t *testing.T, root string) map[string]snapshotEntry {
+	t.Helper()
+	out := map[string]snapshotEntry{}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		fi, err := d.Info()
+		if err != nil {
+			return err
+		}
+		entry := snapshotEntry{Mode: fi.Mode(), Size: fi.Size(), ModTime: fi.ModTime().UnixNano()}
+		if !d.IsDir() {
+			body, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			entry.Body = string(body)
+		}
+		out[path] = entry
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// TestPlanConfigIsReadOnly: the whole scanned tree is byte- and metadata-identical
+// after cubit plan, and the plan prints nothing to change.
+func TestPlanConfigIsReadOnly(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "cache", "ab", "cd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "cache", "ab", "cd", "blob"), []byte("payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := writeCfg(t, "apiVersion: cubit.config/v0\nroots:\n  - {alias: cache, path: "+filepath.Join(dir, "cache")+", mode: sccache}\n")
+	before := snapshotTree(t, dir)
+	code, out, errOut := exec(t, "plan", "--config", cfg, "--json")
+	if code != 0 || errOut != "" {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	after := snapshotTree(t, dir)
+	if len(before) != len(after) {
+		t.Fatalf("tree changed: %d entries before, %d after", len(before), len(after))
+	}
+	for path, a := range before {
+		b, ok := after[path]
+		if !ok || a != b {
+			t.Errorf("%s changed: %+v -> %+v", path, a, b)
+		}
+	}
+	if !strings.Contains(out, "cache_reclaimable") {
+		t.Errorf("plan did not see the cache: %s", out)
 	}
 }
