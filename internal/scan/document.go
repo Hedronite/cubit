@@ -124,15 +124,16 @@ type Resource struct {
 // MemoryState is the host memory detail a collector needs for its gauges. It
 // is internal: the document carries the same facts as memory resources.
 type MemoryState struct {
-	Total      int64
-	Used       int64
-	Available  int64
-	SwapTotal  int64
-	SwapUsed   int64
-	Compressed int64
-	Pressure   string
-	Observed   bool
-	Owners     []MemoryOwner
+	Total           int64
+	Used            int64
+	Available       int64
+	SwapTotal       int64
+	SwapUsed        int64
+	Compressed      int64
+	CompressedKnown bool
+	Pressure        string
+	Observed        bool
+	Owners          []MemoryOwner
 }
 
 // MemoryOwner is one attributed owner row.

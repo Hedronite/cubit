@@ -335,7 +335,9 @@ func (c *Collector) render(withCounters bool) (string, error) {
 		by["cubit_memory_available_bytes"].add("", itoa(m.Available))
 		by["cubit_memory_swap_total_bytes"].add("", itoa(m.SwapTotal))
 		by["cubit_memory_swap_used_bytes"].add("", itoa(m.SwapUsed))
-		by["cubit_memory_compressed_bytes"].add("", itoa(m.Compressed))
+		if m.CompressedKnown {
+			by["cubit_memory_compressed_bytes"].add("", itoa(m.Compressed))
+		}
 		by["cubit_memory_pressure"].add(label("level", m.Pressure), "1")
 		for _, owner := range m.Owners {
 			by["cubit_memory_owner_used_bytes"].add(label("owner", owner.Owner), itoa(owner.Used))

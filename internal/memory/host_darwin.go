@@ -5,6 +5,7 @@ package memory
 import (
 	"encoding/binary"
 	"errors"
+	"math"
 	"os"
 
 	"golang.org/x/sys/unix"
@@ -44,27 +45,26 @@ func (r *DarwinReader) ReadHost() (Host, error) {
 		if !ok {
 			return 0
 		}
-		return int64(n)
+		return int64FromUint(n)
 	}
 	free := pages("vm.page_free_count")
 	free += pages("vm.page_speculative_count")
 	free += pages("vm.page_purgeable_count")
 	available := free * page
-	if available > int64(total) {
-		available = int64(total)
+	if available > int64FromUint(total) {
+		available = int64FromUint(total)
 	}
 	host := Host{
-		Total: int64(total), Available: available, Used: int64(total) - available,
-		Compressed: pages("vm.page_compressor_count") * page,
-		Pressure:   "unknown",
+		Total: int64FromUint(total), Available: available, Used: int64FromUint(total) - available,
+		Pressure: "unknown",
 	}
 	if swap, err := r.SysctlRaw("vm.swapusage"); err == nil && len(swap) >= 24 {
-		host.SwapTotal = int64(binary.LittleEndian.Uint64(swap[0:8]))
-		host.SwapUsed = int64(binary.LittleEndian.Uint64(swap[16:24]))
+		host.SwapTotal = int64FromUint(binary.LittleEndian.Uint64(swap[0:8]))
+		host.SwapUsed = int64FromUint(binary.LittleEndian.Uint64(swap[16:24]))
 	}
 	if level, err := r.SysctlRaw("kern.memorystatus_vm_pressure_level"); err == nil {
-		if n, ok := sysctlUint(level); ok {
-			host.Pressure = darwinPressure(int32(n))
+		if n, ok := sysctlInt32(level); ok {
+			host.Pressure = darwinPressure(n)
 		}
 	}
 	return host, nil
@@ -79,6 +79,24 @@ func sysctlUint(raw []byte) (uint64, bool) {
 		return binary.LittleEndian.Uint64(raw), true
 	}
 	return 0, false
+}
+
+// sysctlInt32 decodes a four- or eight-byte sysctl integer into an int32,
+// reporting false rather than wrapping a value outside the range.
+func sysctlInt32(raw []byte) (int32, bool) {
+	n, ok := sysctlUint(raw)
+	if !ok || n > math.MaxInt32 {
+		return 0, false
+	}
+	return int32(n), true
+}
+
+// int64FromUint saturates a sysctl byte count at MaxInt64 instead of wrapping.
+func int64FromUint(v uint64) int64 {
+	if v > math.MaxInt64 {
+		return math.MaxInt64
+	}
+	return int64(v)
 }
 
 // darwinPressure maps kern.memorystatus_vm_pressure_level: 1 normal, 2 warning,

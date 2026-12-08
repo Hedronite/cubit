@@ -15,6 +15,9 @@ type Host struct {
 	SwapTotal  int64
 	SwapUsed   int64
 	Compressed int64
+	// CompressedKnown is false when the OS does not expose a compressor count;
+	// the gauge is then not emitted rather than reading as zero.
+	CompressedKnown bool
 	// Pressure is one of normal, warn, critical or unknown.
 	Pressure string
 }
@@ -26,6 +29,7 @@ type HostReader interface{ ReadHost() (Host, error) }
 // Process is the only process data this package may hold: executable basename,
 // numeric uid and resident bytes.
 type Process struct {
+	PID  int
 	Base string
 	UID  int
 	RSS  int64
@@ -34,6 +38,11 @@ type Process struct {
 // ProcessLister lists processes. Implementations read comm/statm metadata or
 // the kernel proc list, never a command line, environment or working directory.
 type ProcessLister interface{ Processes() ([]Process, error) }
+
+// PartialLister reports whether some processes could not be read during the
+// last Processes call, for example because they exited or belonged to another
+// user. The attribution then carries the "partial" warning.
+type PartialLister interface{ Partial() bool }
 
 // OwnerUsage is resident bytes attributed to one declared owner slug.
 type OwnerUsage struct {
@@ -45,8 +54,12 @@ type OwnerUsage struct {
 type Snapshot struct {
 	Host
 	Observed bool
-	Warnings []string
-	Owners   []OwnerUsage
+	// OwnersObserved is false when owner attribution was asked for but no
+	// process yielded a resident size; the caller reports that explicitly.
+	OwnersObserved bool
+	Warnings       []string
+	OwnerWarnings  []string
+	Owners         []OwnerUsage
 }
 
 // Collect reads host memory and, when topN is positive and a lister is given,
@@ -70,10 +83,24 @@ func Collect(reader HostReader, lister ProcessLister, topN int, ownerMap map[str
 	}
 	procs, err := lister.Processes()
 	if err != nil {
-		out.Warnings = append(out.Warnings, "partial")
+		out.OwnerWarnings = []string{"partial", "unobservable"}
 		return out
 	}
+	totalRSS := int64(0)
+	for _, p := range procs {
+		if p.RSS > 0 {
+			totalRSS += p.RSS
+		}
+	}
+	if totalRSS == 0 {
+		out.OwnerWarnings = []string{"unobservable"}
+		return out
+	}
+	out.OwnersObserved = true
 	out.Owners = attribute(procs, topN, ownerMap)
+	if partial, ok := lister.(PartialLister); ok && partial.Partial() {
+		out.OwnerWarnings = []string{"partial"}
+	}
 	return out
 }
 

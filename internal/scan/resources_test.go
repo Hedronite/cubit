@@ -96,3 +96,40 @@ func TestResourcesAreOmittedFromLegacyJSON(t *testing.T) {
 		t.Fatalf("resources rendering:\n%s", out)
 	}
 }
+
+func TestBuildResourcesOwnerRowsSignalUnobservableAndPartial(t *testing.T) {
+	spec := Spec{Memory: &MemorySpec{Enabled: true, TopOwners: 2, OwnerMap: map[string]string{"cargo": "builder"}}}
+	host := fakeHost{host: memory.Host{Total: 1000, Pressure: "normal"}}
+	resources, _ := buildResources(spec, Env{HostMemory: host, Processes: fakeProcs{{Base: "cargo", RSS: 0}}})
+	var owners *Resource
+	for i := range resources {
+		if resources[i].Subject == "owners" {
+			owners = &resources[i]
+		}
+	}
+	if owners == nil || owners.Observed || len(owners.Warnings) != 1 || owners.Warnings[0] != "unobservable" {
+		t.Fatalf("owners row = %+v", owners)
+	}
+}
+
+type partialProcs []memory.Process
+
+func (p partialProcs) Processes() ([]memory.Process, error) { return []memory.Process(p), nil }
+func (partialProcs) Partial() bool                          { return true }
+
+func TestBuildResourcesPartialOwnerRow(t *testing.T) {
+	spec := Spec{Memory: &MemorySpec{Enabled: true, TopOwners: 2, OwnerMap: map[string]string{"cargo": "builder"}}}
+	resources, _ := buildResources(spec, Env{
+		HostMemory: fakeHost{host: memory.Host{Total: 1000, Pressure: "normal"}},
+		Processes:  partialProcs{{Base: "cargo", RSS: 10}},
+	})
+	var owners *Resource
+	for i := range resources {
+		if resources[i].Subject == "owners" {
+			owners = &resources[i]
+		}
+	}
+	if owners == nil || !owners.Observed || len(owners.Warnings) != 1 || owners.Warnings[0] != "partial" {
+		t.Fatalf("owners row = %+v", owners)
+	}
+}

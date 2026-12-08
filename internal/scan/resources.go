@@ -47,9 +47,30 @@ func buildResources(spec Spec, env Env) ([]Resource, *MemoryState) {
 				Observed: snap.Observed, Warnings: []string{},
 			})
 		}
+		if spec.Memory.TopOwners > 0 {
+			switch {
+			case !snap.OwnersObserved:
+				out = append(out, Resource{
+					ResourceKind: "memory", Subject: "owners", Owner: "owners",
+					Limit: snap.Total, Reclaimable: 0,
+					Observed: false, Warnings: nonNilWarnings(snap.OwnerWarnings),
+				})
+			case len(snap.OwnerWarnings) > 0:
+				var used int64
+				for _, owner := range snap.Owners {
+					used += owner.Used
+				}
+				out = append(out, Resource{
+					ResourceKind: "memory", Subject: "owners", Owner: "owners",
+					Used: used, Limit: snap.Total, Reclaimable: 0,
+					Observed: true, Warnings: nonNilWarnings(snap.OwnerWarnings),
+				})
+			}
+		}
 		state := &MemoryState{
 			Total: snap.Total, Used: snap.Used, Available: snap.Available,
-			SwapTotal: snap.SwapTotal, SwapUsed: snap.SwapUsed, Compressed: snap.Compressed,
+			SwapTotal: snap.SwapTotal, SwapUsed: snap.SwapUsed,
+			Compressed: snap.Compressed, CompressedKnown: snap.CompressedKnown,
 			Pressure: snap.Pressure, Observed: snap.Observed,
 			Owners: make([]MemoryOwner, 0, len(snap.Owners)),
 		}

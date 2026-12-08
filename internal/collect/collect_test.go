@@ -156,7 +156,8 @@ func TestEmitsExactlyTheDocumentedMetrics(t *testing.T) {
 	}
 	doc.Memory = &scan.MemoryState{
 		Total: 10, Used: 6, Available: 4, SwapTotal: 2, SwapUsed: 1, Compressed: 1,
-		Pressure: "normal", Observed: true, Owners: []scan.MemoryOwner{{Owner: "builder", Used: 3}},
+		Pressure: "normal", Observed: true, CompressedKnown: true,
+		Owners: []scan.MemoryOwner{{Owner: "builder", Used: 3}},
 	}
 	c := New(info, []string{"example-cargo-home", "example-projects", "example-shared-target"})
 	mustUpdate(t, c, doc, t0)
@@ -591,7 +592,7 @@ func TestResourceMetrics(t *testing.T) {
 		},
 		Memory: &scan.MemoryState{
 			Total: 100, Used: 60, Available: 40, SwapTotal: 20, SwapUsed: 5, Compressed: 3,
-			Pressure: "normal", Observed: true,
+			Pressure: "normal", Observed: true, CompressedKnown: true,
 			Owners: []scan.MemoryOwner{{Owner: "builder", Used: 30}, {Owner: "other", Used: 10}},
 		},
 	}

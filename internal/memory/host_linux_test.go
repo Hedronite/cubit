@@ -40,7 +40,7 @@ Compressed:       250000 kB
 	want := Host{
 		Total: 16_000_000 * 1024, Available: 4_000_000 * 1024, Used: 12_000_000 * 1024,
 		SwapTotal: 2_000_000 * 1024, SwapUsed: 500_000 * 1024, Compressed: 250_000 * 1024,
-		Pressure: "warn",
+		CompressedKnown: true, Pressure: "warn",
 	}
 	if host != want {
 		t.Fatalf("host = %+v, want %+v", host, want)

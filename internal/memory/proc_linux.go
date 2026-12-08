@@ -72,7 +72,11 @@ func (l *LinuxLister) Processes() ([]Process, error) {
 		if base == "" {
 			continue
 		}
-		out = append(out, Process{Base: base, UID: int(st.Uid), RSS: pages * int64(page)})
+		pidNum, err := strconv.Atoi(pid)
+		if err != nil {
+			continue
+		}
+		out = append(out, Process{PID: pidNum, Base: base, UID: int(st.Uid), RSS: pages * int64(page)})
 	}
 	return out, nil
 }

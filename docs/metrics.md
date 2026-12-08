@@ -19,7 +19,7 @@ Every value is rendered from the same scan result that `cubit scan --json` print
 | `cubit_memory_available_bytes` | gauge | — | configured memory | Host memory available. |
 | `cubit_memory_swap_total_bytes` | gauge | — | configured memory | Host swap total. |
 | `cubit_memory_swap_used_bytes` | gauge | — | configured memory | Host swap in use. |
-| `cubit_memory_compressed_bytes` | gauge | — | configured memory | Bytes held by the OS compressor, where it reports them. |
+| `cubit_memory_compressed_bytes` | gauge | — | configured memory where the OS reports it | Bytes held by the OS compressor; omitted when the platform exposes no count. |
 | `cubit_memory_pressure` | gauge | `level` | configured memory | One series for the current level reads 1. |
 | `cubit_memory_owner_used_bytes` | gauge | `owner` | configured memory with `top_owners` | Resident bytes attributed to one declared owner, `other` included. |
 | `cubit_workspaces` | gauge | `root` | `workspace-root`, `target-dir` | Workspaces found, labelled or not. |

@@ -63,9 +63,11 @@ func (r *LinuxReader) ReadHost() (Host, error) {
 	if swapUsed < 0 {
 		swapUsed = 0
 	}
+	compressed, hasCompressed := values["Compressed"]
 	host := Host{
 		Total: total, Used: total - available, Available: available,
-		SwapTotal: swapTotal, SwapUsed: swapUsed, Compressed: values["Compressed"],
+		SwapTotal: swapTotal, SwapUsed: swapUsed,
+		Compressed: compressed, CompressedKnown: hasCompressed,
 		Pressure: "unknown",
 	}
 	if pressure, err := r.ReadFile("/proc/pressure/memory"); err == nil {

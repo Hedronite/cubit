@@ -46,7 +46,7 @@ func TestOwnerAttributionFoldsUnmappedAndTails(t *testing.T) {
 	}
 	ownerMap := map[string]string{"cargo": "builder", "node": "node", "rustc": "builder"}
 	s := Collect(fakeHost{host: Host{Total: 1000, Used: 600, Available: 400, Pressure: "normal"}}, procs, 1, ownerMap)
-	if !s.Observed || s.Pressure != "normal" {
+	if !s.Observed || s.Pressure != "normal" || !s.OwnersObserved {
 		t.Fatalf("%+v", s)
 	}
 	// builder = 300 + 100 = 400, node = 200, unmapped = 400. Top one owner is
@@ -72,9 +72,17 @@ func TestOwnerAttributionSortsTiesBySlug(t *testing.T) {
 	}
 }
 
-func TestOwnerAttributionListErrorIsPartial(t *testing.T) {
+func TestOwnerAttributionListErrorIsUnobservable(t *testing.T) {
 	s := Collect(fakeHost{host: Host{Total: 1, Pressure: "normal"}}, badProcs{}, 4, nil)
-	if !s.Observed || len(s.Owners) != 0 || !slices.Contains(s.Warnings, "partial") {
+	if !s.Observed || s.OwnersObserved || len(s.Owners) != 0 ||
+		!slices.Contains(s.OwnerWarnings, "partial") || !slices.Contains(s.OwnerWarnings, "unobservable") {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestOwnerAttributionZeroRSSIsUnobservable(t *testing.T) {
+	s := Collect(fakeHost{host: Host{Total: 1, Pressure: "normal"}}, fakeProcs{{Base: "a", RSS: 0}}, 4, map[string]string{"a": "builder"})
+	if !s.Observed || s.OwnersObserved || len(s.Owners) != 0 || !slices.Contains(s.OwnerWarnings, "unobservable") {
 		t.Fatalf("%+v", s)
 	}
 }
