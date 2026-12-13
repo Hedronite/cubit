@@ -2,7 +2,9 @@
 
 All notable changes to Cubit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Before 1.0 the three document contracts (`cubit.config/v0`, `cubit.scan/v0`, `cubit.validate/v0`) and the metric names change only by addition.
 
-## [Unreleased]
+## v0.2.0
+
+This release adds the Wave B1 collectors and the read-only plan. Legacy configs without the new cache modes, volumes or memory keep their document and metric set unchanged.
 
 ### Added
 
