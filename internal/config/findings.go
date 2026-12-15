@@ -27,38 +27,41 @@ type Finding struct {
 // The stable finding codes. Codes lists them all, and docs/config.md describes
 // each; a test holds the two together.
 const (
-	CodeSlugPattern     = "slug_pattern"
-	CodePathRelative    = "path_relative"
-	CodeBadDuration     = "bad_duration"
-	CodeBadEnum         = "bad_enum"
-	CodeKeyForMode      = "key_for_mode"
-	CodeMissingKey      = "missing_key"
-	CodeOutOfRange      = "out_of_range"
-	CodeUnknownKey      = "unknown_key"
-	CodeYAMLSyntax      = "yaml_syntax"
-	CodeFileShape       = "file_shape"
-	CodeBadAPIVersion   = "bad_api_version"
-	CodeNamesKey        = "names_key"
-	CodeWrongType       = "wrong_type"
-	CodeInvalidValue    = "invalid_value"
-	CodeDuplicateAlias  = "duplicate_alias"
-	CodeOverlappingRoot = "overlapping_roots"
-	CodeRefusedRoot     = "refused_root"
-	CodeRefusedInside   = "refused_inside"
-	CodeSameRealPath    = "same_real_path"
-	CodeIntervalFloor   = "interval_floor"
-	CodeDurationGE      = "duration_ge_interval"
-	CodeDuplicateSlug   = "duplicate_slug"
-	CodePathInvalid     = "path_invalid"
-	CodeNotDirectory    = "not_a_directory"
-	CodeRootMissing     = "root_missing"
-	CodeRootUnreadable  = "root_unreadable"
-	CodeLooksLikeTarget = "looks_like_target"
-	CodeModeEcho        = "mode_echo"
-	CodeHomeUnknown     = "home_unknown"
-	CodeRootIsWorkspace = "root_is_workspace"
-	CodeVolumeMissing   = "volume_missing"
-	CodeOwnerMapKey     = "owner_map_key"
+	CodeSlugPattern       = "slug_pattern"
+	CodePathRelative      = "path_relative"
+	CodeBadDuration       = "bad_duration"
+	CodeBadEnum           = "bad_enum"
+	CodeKeyForMode        = "key_for_mode"
+	CodeMissingKey        = "missing_key"
+	CodeOutOfRange        = "out_of_range"
+	CodeUnknownKey        = "unknown_key"
+	CodeYAMLSyntax        = "yaml_syntax"
+	CodeFileShape         = "file_shape"
+	CodeBadAPIVersion     = "bad_api_version"
+	CodeNamesKey          = "names_key"
+	CodeWrongType         = "wrong_type"
+	CodeInvalidValue      = "invalid_value"
+	CodeDuplicateAlias    = "duplicate_alias"
+	CodeOverlappingRoot   = "overlapping_roots"
+	CodeRefusedRoot       = "refused_root"
+	CodeRefusedInside     = "refused_inside"
+	CodeSameRealPath      = "same_real_path"
+	CodeIntervalFloor     = "interval_floor"
+	CodeDurationGE        = "duration_ge_interval"
+	CodeDuplicateSlug     = "duplicate_slug"
+	CodePathInvalid       = "path_invalid"
+	CodeNotDirectory      = "not_a_directory"
+	CodeRootMissing       = "root_missing"
+	CodeRootUnreadable    = "root_unreadable"
+	CodeLooksLikeTarget   = "looks_like_target"
+	CodeModeEcho          = "mode_echo"
+	CodeHomeUnknown       = "home_unknown"
+	CodeRootIsWorkspace   = "root_is_workspace"
+	CodeVolumeMissing     = "volume_missing"
+	CodeOwnerMapKey       = "owner_map_key"
+	CodeContextMissing    = "context_missing"
+	CodeContextFile       = "context_file"
+	CodeContextUnreadable = "context_unreadable"
 )
 
 // Codes is every code a finding can carry.
@@ -70,15 +73,19 @@ var Codes = []string{
 	CodePathInvalid, CodeNotDirectory, CodeRootMissing, CodeRootUnreadable, CodeLooksLikeTarget,
 	CodeModeEcho, CodeHomeUnknown, CodeRootIsWorkspace,
 	CodeVolumeMissing, CodeOwnerMapKey,
+	CodeContextMissing, CodeContextFile, CodeContextUnreadable,
 }
 
 // Keys by place. A key valid in one root mode and not another is key_for_mode.
 var (
-	topKeys    = []string{"apiVersion", "host", "declaration", "scan", "refuse", "roots", "volumes", "memory"}
-	scanKeys   = []string{"interval", "max_workers"}
-	refuseKeys = []string{"vault", "extra"}
-	rootKeys   = []string{"alias", "path", "mode", "max_files", "max_duration"}
-	modeKeys   = map[string][]string{
+	topKeys            = []string{"apiVersion", "host", "declaration", "scan", "refuse", "roots", "volumes", "memory", "context"}
+	scanKeys           = []string{"interval", "max_workers"}
+	refuseKeys         = []string{"vault", "extra"}
+	rootKeys           = []string{"alias", "path", "mode", "max_files", "max_duration"}
+	contextKeys        = []string{"dirs", "counters"}
+	contextDirKeys     = []string{"alias", "path", "limit_bytes", "max_files", "max_duration"}
+	contextCounterKeys = []string{"alias", "path", "limit_tokens", "stale_after"}
+	modeKeys           = map[string][]string{
 		WorkspaceRoot: {"discovery_depth", "max_workspaces", "names", "profiles"},
 		TargetDir:     {"name", "profiles"},
 		CargoHome:     nil,
@@ -288,10 +295,16 @@ func patternFinding(mk func(code, fld, message, fix string) Finding, field, name
 		return mk(CodeNamesKey, field, fmt.Sprintf("%s: the key '%s' is not a usable relative path", field, val), "write the workspace's path under the root as on disk, with no '.' or '..' parts and no leading or trailing '/'.")
 	case ptr == "/declaration":
 		return mk(CodeInvalidValue, field, field+" is not a sha256: digest of 64 lowercase hex digits", "write the digest, write null, or remove the key.")
-	case name == "interval" || name == "max_duration":
+	case name == "interval" || name == "max_duration" || name == "stale_after":
 		return mk(CodeBadDuration, field, fmt.Sprintf("%s '%s' is not a duration", field, val), "write a duration like 30s, 5m, 1h30m: whole numbers, no spaces or words.")
 	case name == "path" || name == "vault" || strings.Contains(ptr, "/extra/"):
 		return mk(CodePathRelative, field, fmt.Sprintf("%s '%s': paths must be absolute or start with '~/'; Cubit resolves them from the config, not from the working directory", field, val), "use an absolute path or '~/...'.")
+	case strings.HasPrefix(ptr, "/context/") && name == "alias":
+		fix := "use lowercase letters, digits, '.', '_' and '-', at most 64 characters."
+		if s := suggestContextSlug(val); s != "" {
+			fix = fmt.Sprintf("rename it to '%s'.", s)
+		}
+		return mk(CodeSlugPattern, field, fmt.Sprintf("%s '%s': use lowercase letters, digits, '.', '_' and '-', start with a letter or digit, at most 64 characters", field, val), fix)
 	}
 	fix := "use lowercase letters, digits and '-'."
 	if s := suggestSlug(val); s != "" {
@@ -310,8 +323,11 @@ func rangeFinding(mk func(code, fld, message, fix string) Finding, field, name, 
 	}
 	switch kw {
 	case "maxItems", "maxProperties":
-		return mk(CodeOutOfRange, field, field+" has too many entries", "remove entries: roots allow 32, volumes 32, refuse.extra 64, names and memory.owner_map 256.")
+		return mk(CodeOutOfRange, field, field+" has too many entries", "remove entries: roots, volumes, context.dirs and context.counters allow 32, refuse.extra 64, names and memory.owner_map 256.")
 	case "minItems":
+		if strings.HasPrefix(field, "context.") {
+			return mk(CodeOutOfRange, field, field+" needs at least one entry", "add an entry, or remove the context block.")
+		}
 		return mk(CodeOutOfRange, field, field+" needs at least one entry", "add a root.")
 	}
 	return mk(CodeOutOfRange, field, field+" is out of range", "check the limits in docs/config.md.")
@@ -387,6 +403,21 @@ func elsewhere(key string) string {
 			return "each root"
 		}
 	}
+	for _, k := range contextKeys {
+		if k == key {
+			return "context:"
+		}
+	}
+	for _, k := range contextDirKeys {
+		if k == key {
+			return "each context directory"
+		}
+	}
+	for _, k := range contextCounterKeys {
+		if k == key {
+			return "each context counter"
+		}
+	}
 	return ""
 }
 
@@ -399,6 +430,12 @@ func keysAt(doc any, container string) ([]string, string) {
 		return scanKeys, ""
 	case container == "/refuse":
 		return refuseKeys, ""
+	case container == "/context":
+		return contextKeys, ""
+	case strings.HasPrefix(container, "/context/dirs/") && strings.Count(container, "/") == 3:
+		return contextDirKeys, ""
+	case strings.HasPrefix(container, "/context/counters/") && strings.Count(container, "/") == 3:
+		return contextCounterKeys, ""
 	case strings.HasPrefix(container, "/roots/") && strings.Count(container, "/") == 2:
 		mode := fmt.Sprint(valueAt(doc, container+"/mode"))
 		return append(append([]string(nil), rootKeys...), modeKeys[mode]...), ""
@@ -414,12 +451,38 @@ func missingFix(k string) string {
 		return "add 'alias:', a lowercase slug such as 'example-projects'."
 	case "path":
 		return "add 'path:', absolute or '~/...'."
+	case "dirs":
+		return "add a 'dirs:' list, or remove context."
+	case "counters":
+		return "add a 'counters:' list, or remove context."
 	case "roots":
 		return "add a 'roots:' list with at least one root."
 	case "apiVersion":
 		return "add 'apiVersion: cubit.config/v0' as the first key."
 	}
 	return "add the key (see examples/cubit.yaml)."
+}
+
+// suggestContextSlug lowercases and replaces anything outside the context slug
+// grammar with '-', keeping '.', '_' and '-'.
+func suggestContextSlug(s string) string {
+	var b []byte
+	for i := 0; i < len(s) && len(b) < 64; i++ {
+		c := s[i]
+		switch {
+		case c >= 'A' && c <= 'Z':
+			c += 'a' - 'A'
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '-', c == '.', c == '_':
+		default:
+			c = '-'
+		}
+		b = append(b, c)
+	}
+	out := strings.TrimLeft(string(b), "-._")
+	if out == "" {
+		return ""
+	}
+	return out
 }
 
 // suggestSlug lowercases and replaces anything outside the alias grammar with '-'.

@@ -76,6 +76,7 @@ jobs:
           - { target: FuzzLabel, pkg: ./internal/config }
           - { target: FuzzClassifyProfile, pkg: ./internal/walk }
           - { target: FuzzScanJSON, pkg: ./internal/scan }
+          - { target: FuzzContextCounters, pkg: ./internal/context }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

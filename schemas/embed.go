@@ -23,3 +23,8 @@ var Plan []byte
 //
 //go:embed cubit.validate.v0.schema.json
 var Validate []byte
+
+// Counters is schemas/cubit.context-counters.v0.schema.json.
+//
+//go:embed cubit.context-counters.v0.schema.json
+var Counters []byte

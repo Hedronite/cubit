@@ -30,6 +30,9 @@ const (
 	DefaultDiscoveryDepth = 3
 	DefaultMaxWorkspaces  = 64
 	DepthGuard            = 64
+	// DefaultContextStaleAfter is how old a counter file's updated_at may be
+	// before the reading is stale and reported unobservable.
+	DefaultContextStaleAfter = 10 * time.Minute
 )
 
 // Modes.
@@ -98,14 +101,15 @@ func ParseDuration(s string) (time.Duration, error) {
 // Config is the decoded file with defaults not yet applied; see Resolved fields
 // on the methods below.
 type Config struct {
-	APIVersion  string    `yaml:"apiVersion"`
-	Host        string    `yaml:"host"`
-	Declaration *string   `yaml:"declaration"` // copied into the scan document; nil when undeclared
-	Scan        ScanCfg   `yaml:"scan"`
-	Refuse      RefuseCfg `yaml:"refuse"`
-	Roots       []Root    `yaml:"roots"`
-	Volumes     []Volume  `yaml:"volumes"`
-	Memory      *Memory   `yaml:"memory"`
+	APIVersion  string      `yaml:"apiVersion"`
+	Host        string      `yaml:"host"`
+	Declaration *string     `yaml:"declaration"` // copied into the scan document; nil when undeclared
+	Scan        ScanCfg     `yaml:"scan"`
+	Refuse      RefuseCfg   `yaml:"refuse"`
+	Roots       []Root      `yaml:"roots"`
+	Volumes     []Volume    `yaml:"volumes"`
+	Memory      *Memory     `yaml:"memory"`
+	Context     *ContextCfg `yaml:"context"`
 
 	lines  map[string]int // "roots/2/alias" -> 1-based line
 	source []string
@@ -115,6 +119,55 @@ type Config struct {
 type Volume struct {
 	Alias string `yaml:"alias"`
 	Path  string `yaml:"path"`
+}
+
+// ContextCfg is the optional R6 context collector in `context:`: declared
+// directories measured stat-only and harness-written counter files. Context is
+// never a root mode; it emits resources[] rows with resource_kind "context".
+type ContextCfg struct {
+	Dirs     []ContextDir     `yaml:"dirs"`
+	Counters []ContextCounter `yaml:"counters"`
+}
+
+// ContextDir is one declared context directory in `context.dirs[]`.
+type ContextDir struct {
+	Alias       string   `yaml:"alias"`
+	Path        string   `yaml:"path"`
+	LimitBytes  int64    `yaml:"limit_bytes"`
+	MaxFiles    int64    `yaml:"max_files"`
+	MaxDuration Duration `yaml:"max_duration"`
+}
+
+// ContextCounter is one harness-written counter file in `context.counters[]`.
+type ContextCounter struct {
+	Alias       string   `yaml:"alias"`
+	Path        string   `yaml:"path"`
+	LimitTokens int64    `yaml:"limit_tokens"`
+	StaleAfter  Duration `yaml:"stale_after"`
+}
+
+// EffectiveMaxFiles is the context directory's max_files or the default.
+func (d *ContextDir) EffectiveMaxFiles() int64 {
+	if d.MaxFiles == 0 {
+		return DefaultMaxFiles
+	}
+	return d.MaxFiles
+}
+
+// EffectiveMaxDuration is the context directory's max_duration or the default.
+func (d *ContextDir) EffectiveMaxDuration() time.Duration {
+	if d.MaxDuration == 0 {
+		return DefaultMaxDuration
+	}
+	return time.Duration(d.MaxDuration)
+}
+
+// EffectiveStaleAfter is the counter's stale_after or the default.
+func (c *ContextCounter) EffectiveStaleAfter() time.Duration {
+	if c.StaleAfter == 0 {
+		return DefaultContextStaleAfter
+	}
+	return time.Duration(c.StaleAfter)
 }
 
 // Memory is the optional host memory collector in `memory:`.

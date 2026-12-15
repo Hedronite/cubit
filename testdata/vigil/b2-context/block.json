@@ -1,0 +1,23 @@
+{
+  "host": "lab",
+  "observed": true,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "disk": {
+    "roots": [
+      {
+        "alias": "shared",
+        "mode": "sccache",
+        "bytes": 2000000000,
+        "success": true,
+        "partial": false,
+        "top": [],
+        "caches": [
+          {
+            "kind": "sccache",
+            "bytes": 2000000000
+          }
+        ]
+      }
+    ]
+  }
+}

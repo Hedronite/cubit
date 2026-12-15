@@ -151,6 +151,7 @@ func Check(c *Config, home string) []Finding {
 	}
 
 	checkVolumes(c, home, ref, add)
+	checkContext(c, home, ref, add)
 
 	for i := range c.Roots {
 		r := &c.Roots[i]
@@ -223,6 +224,164 @@ func checkVolumes(c *Config, home string, ref *contain.Refuser, add func(sev, co
 			}
 			if a.real != "" && a.real == b.real {
 				add(Error, CodeSameRealPath, fmt.Sprintf("volumes[%d].path", j), fmt.Sprintf("volumes[%d] '%s' resolves to the same directory as volumes[%d] '%s'; two aliases would report one mount", j, c.Volumes[j].Alias, i, c.Volumes[i].Alias), "drop one of the two volumes, or point it at a different mount.")
+			}
+		}
+	}
+}
+
+// checkContext holds context.dirs[] and context.counters[] to the rules the
+// schema cannot state: unique aliases across both lists, paths that exist and
+// resolve outside every refused prefix, directory/regular-file types, and no
+// two entries resolving to one real path. It reads metadata only and never
+// opens a counter file or anything below a context directory.
+func checkContext(c *Config, home string, ref *contain.Refuser, add func(sev, code, field, msg, fix string)) {
+	if c.Context == nil {
+		return
+	}
+	type used struct {
+		kind string
+		i    int
+	}
+	aliases := map[string]used{}
+	claim := func(alias, kind, field string, i int) {
+		if prev, dup := aliases[alias]; dup {
+			at := fmt.Sprintf("context/%s/%d/alias", prev.kind, prev.i)
+			add(Error, CodeDuplicateAlias, field,
+				fmt.Sprintf("%s '%s' is already used by context.%s[%d] (line %d)", field, alias, prev.kind, prev.i, c.Line(at)),
+				"give one of them a distinct alias slug.")
+			return
+		}
+		aliases[alias] = used{kind, i}
+	}
+	type resolved struct {
+		abs, real string
+		comps     []string
+		realComps []string
+	}
+
+	dirs := make([]resolved, len(c.Context.Dirs))
+	for i := range c.Context.Dirs {
+		d := &c.Context.Dirs[i]
+		at := func(field string) string {
+			if field == "" {
+				return fmt.Sprintf("context.dirs[%d]", i)
+			}
+			return fmt.Sprintf("context.dirs[%d].%s", i, field)
+		}
+		claim(d.Alias, "dirs", at("alias"), i)
+		if du := d.EffectiveMaxDuration(); du >= c.EffectiveInterval() {
+			add(Error, CodeDurationGE, at("max_duration"),
+				fmt.Sprintf("%s '%s' is not under scan.interval '%s'; a scan could still be running when the next is due", at("max_duration"), du, c.EffectiveInterval()),
+				"set max_duration below scan.interval, or raise the interval.")
+		}
+		abs, err := ExpandPath(d.Path, home)
+		if err != nil {
+			add(Error, CodePathInvalid, at("path"), fmt.Sprintf("%s: %s", at("path"), err), "write an absolute path, or ~/... with no . or .. parts.")
+			continue
+		}
+		dirs[i].abs = abs
+		dirs[i].comps = contain.Components(abs)
+		if class, bad := ref.Inside(dirs[i].comps); bad {
+			add(Error, CodeRefusedRoot, at("path"), fmt.Sprintf("%s sits inside a %s refuse-list prefix", at("path"), class), "move the context directory out of every refused prefix; Cubit will not read inside one.")
+			continue
+		}
+		real, err := contain.ResolvePath(abs, ref)
+		switch {
+		case err == nil:
+			dirs[i].real = real
+			dirs[i].realComps = contain.Components(real)
+			if class, bad := ref.Inside(dirs[i].realComps); bad {
+				add(Error, CodeRefusedRoot, at("path"), fmt.Sprintf("%s resolves through a symlink into a %s refuse-list prefix", at("path"), class), "point the context directory at a path outside every refused prefix.")
+				continue
+			}
+			if classes := ref.Under(dirs[i].realComps); len(classes) > 0 {
+				add(Info, CodeRefusedInside, at("path"), fmt.Sprintf("%s '%s': %s refuse prefix applies under this context directory; those subtrees are skipped", at(""), d.Alias, strings.Join(classes, " and ")), "")
+			}
+			fi, serr := os.Stat(real)
+			switch {
+			case serr == nil && !fi.IsDir():
+				add(Error, CodeNotDirectory, at("path"), fmt.Sprintf("%s is not a directory", at("path")), "point the context directory at a directory.")
+			case serr != nil && os.IsNotExist(serr):
+				add(Warning, CodeContextMissing, at("path"), fmt.Sprintf("%s '%s' does not exist now; a scan reports it unobservable", at(""), d.Alias), "create the directory, or remove the context directory entry.")
+			case serr != nil:
+				add(Warning, CodeContextUnreadable, at("path"), fmt.Sprintf("%s '%s' cannot be resolved now (%s); a scan reports it unobservable", at(""), d.Alias, errClass(serr)), "check permissions on the directory, or remove the context directory entry.")
+			}
+		case errors.Is(err, contain.ErrRefused):
+			add(Error, CodeRefusedRoot, at("path"), fmt.Sprintf("%s resolves through a symlink into a refuse-list prefix", at("path")), "point the context directory at a path outside every refused prefix.")
+		case os.IsNotExist(err):
+			add(Warning, CodeContextMissing, at("path"), fmt.Sprintf("%s '%s' does not exist now; a scan reports it unobservable", at(""), d.Alias), "create the directory, or remove the context directory entry.")
+		default:
+			add(Warning, CodeContextUnreadable, at("path"), fmt.Sprintf("%s '%s' cannot be resolved now (%s); a scan reports it unobservable", at(""), d.Alias, errClass(err)), "check permissions on the directory, or remove the context directory entry.")
+		}
+	}
+	for i := range dirs {
+		for j := i + 1; j < len(dirs); j++ {
+			if dirs[i].real != "" && dirs[i].real == dirs[j].real {
+				add(Error, CodeSameRealPath, fmt.Sprintf("context.dirs[%d].path", j),
+					fmt.Sprintf("context.dirs[%d] '%s' resolves to the same directory as context.dirs[%d] '%s'; two context directories would measure one tree", j, c.Context.Dirs[j].Alias, i, c.Context.Dirs[i].Alias),
+					"drop one of the two context directories, or point it at a different directory.")
+			}
+		}
+	}
+
+	counters := make([]resolved, len(c.Context.Counters))
+	for i := range c.Context.Counters {
+		ct := &c.Context.Counters[i]
+		at := func(field string) string {
+			if field == "" {
+				return fmt.Sprintf("context.counters[%d]", i)
+			}
+			return fmt.Sprintf("context.counters[%d].%s", i, field)
+		}
+		claim(ct.Alias, "counters", at("alias"), i)
+		abs, err := ExpandPath(ct.Path, home)
+		if err != nil {
+			add(Error, CodePathInvalid, at("path"), fmt.Sprintf("%s: %s", at("path"), err), "write an absolute path, or ~/... with no . or .. parts.")
+			continue
+		}
+		counters[i].abs = abs
+		counters[i].comps = contain.Components(abs)
+		if class, bad := ref.Inside(counters[i].comps); bad {
+			add(Error, CodeRefusedRoot, at("path"), fmt.Sprintf("%s sits inside a %s refuse-list prefix", at("path"), class), "move the counter file out of every refused prefix; Cubit will not read inside one.")
+			continue
+		}
+		parent := filepath.Dir(abs)
+		realParent, err := contain.ResolvePath(parent, ref)
+		switch {
+		case errors.Is(err, contain.ErrRefused):
+			add(Error, CodeRefusedRoot, at("path"), fmt.Sprintf("%s resolves through a symlink into a refuse-list prefix", at("path")), "point the counter file at a path outside every refused prefix.")
+			continue
+		case os.IsNotExist(err):
+			add(Warning, CodeContextMissing, at("path"), fmt.Sprintf("%s '%s' does not exist now; a scan reports it unobservable", at(""), ct.Alias), "create the counter file, or remove the context counter entry.")
+			continue
+		case err != nil:
+			add(Warning, CodeContextUnreadable, at("path"), fmt.Sprintf("%s '%s' cannot be resolved now (%s); a scan reports it unobservable", at(""), ct.Alias, errClass(err)), "check permissions on the path, or remove the context counter entry.")
+			continue
+		}
+		real := filepath.Join(realParent, filepath.Base(abs))
+		if class, bad := ref.Inside(contain.Components(real)); bad {
+			add(Error, CodeRefusedRoot, at("path"), fmt.Sprintf("%s resolves through a symlink into a %s refuse-list prefix", at("path"), class), "point the counter file at a path outside every refused prefix.")
+			continue
+		}
+		counters[i].real = real
+		fi, lerr := os.Lstat(real)
+		switch {
+		case lerr != nil && os.IsNotExist(lerr):
+			add(Warning, CodeContextMissing, at("path"), fmt.Sprintf("%s '%s' does not exist now; a scan reports it unobservable", at(""), ct.Alias), "create the counter file, or remove the context counter entry.")
+		case lerr != nil:
+			add(Warning, CodeContextUnreadable, at("path"), fmt.Sprintf("%s '%s' cannot be inspected now (%s); a scan reports it unobservable", at(""), ct.Alias, errClass(lerr)), "check permissions on the path, or remove the context counter entry.")
+		case fi.Mode()&os.ModeSymlink != 0:
+			add(Error, CodeContextFile, at("path"), fmt.Sprintf("%s is a symlink; Cubit opens counter files with O_NOFOLLOW and refuses one", at("path")), "point the counter at the regular file itself, not a symlink.")
+		case !fi.Mode().IsRegular():
+			add(Error, CodeContextFile, at("path"), fmt.Sprintf("%s is not a regular file; a counter is a small closed JSON file", at("path")), "write the counter JSON to a regular file, or remove the context counter entry.")
+		}
+	}
+	for i := range counters {
+		for j := i + 1; j < len(counters); j++ {
+			if counters[i].real != "" && counters[i].real == counters[j].real {
+				add(Error, CodeSameRealPath, fmt.Sprintf("context.counters[%d].path", j),
+					fmt.Sprintf("context.counters[%d] '%s' resolves to the same file as context.counters[%d] '%s'; two aliases would report one counter", j, c.Context.Counters[j].Alias, i, c.Context.Counters[i].Alias),
+					"drop one of the two counters, or point it at a different file.")
 			}
 		}
 	}

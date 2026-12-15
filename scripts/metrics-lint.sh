@@ -15,12 +15,16 @@ trap cleanup EXIT
 
 (cd "$root" && go build -o "$work/cubit" ./cmd/cubit)
 
-mkdir -p "$work/ws/app/target/debug" "$work/ws/lib/target/release" "$work/cargohome/bin" "$work/volume"
+mkdir -p "$work/ws/app/target/debug" "$work/ws/lib/target/release" "$work/cargohome/bin" "$work/volume" "$work/context-dir"
 : > "$work/ws/app/Cargo.toml"
 : > "$work/ws/lib/Cargo.toml"
 head -c 50000 /dev/zero > "$work/ws/app/target/debug/blob"
 head -c 30000 /dev/zero > "$work/ws/lib/target/release/blob"
 head -c 10000 /dev/zero > "$work/cargohome/bin/tool"
+head -c 4096 /dev/zero > "$work/context-dir/state"
+cat > "$work/context-counter.json" <<'JSON'
+{"apiVersion":"cubit.context-counters/v0","used_tokens":12000,"limit_tokens":50000,"active_sessions":2}
+JSON
 
 cat > "$work/cubit.yaml" <<EOF
 apiVersion: cubit.config/v0
@@ -33,6 +37,11 @@ roots:
 volumes:
   - {alias: example-volume, path: $work/volume}
 memory: {enabled: true, top_owners: 2, owner_map: {}}
+context:
+  dirs:
+    - {alias: example-context-dir, path: $work/context-dir, limit_bytes: 5000000}
+  counters:
+    - {alias: example-context-counter, path: $work/context-counter.json, limit_tokens: 100000}
 EOF
 
 addr=127.0.0.1:19101
@@ -54,6 +63,11 @@ grep -q '^cubit_scan_success{root="example-missing"} 0' "$work/metrics.txt" || {
 grep -q '^cubit_root_info{root="example-missing",mode="sccache"} 1$' "$work/metrics.txt" || { echo "metrics-lint: a failed root should still carry its mode in cubit_root_info" >&2; exit 1; }
 grep -q '^cubit_volume_used_bytes{volume="example-volume"}' "$work/metrics.txt" || { echo "metrics-lint: no volume series" >&2; exit 1; }
 grep -q '^cubit_memory_total_bytes ' "$work/metrics.txt" || { echo "metrics-lint: no memory series" >&2; exit 1; }
+grep -q '^cubit_context_dir_used_bytes{context="example-context-dir"}' "$work/metrics.txt" || { echo "metrics-lint: no context directory series" >&2; exit 1; }
+grep -q '^cubit_context_dir_limit_bytes{context="example-context-dir"} 5000000$' "$work/metrics.txt" || { echo "metrics-lint: no context directory limit series" >&2; exit 1; }
+grep -q '^cubit_context_counter_used_tokens{context="example-context-counter"} 12000$' "$work/metrics.txt" || { echo "metrics-lint: no context counter used series" >&2; exit 1; }
+grep -q '^cubit_context_counter_limit_tokens{context="example-context-counter"} 100000$' "$work/metrics.txt" || { echo "metrics-lint: the configured context token limit should override the file" >&2; exit 1; }
+grep -q '^cubit_context_counter_active_sessions{context="example-context-counter"} 2$' "$work/metrics.txt" || { echo "metrics-lint: no context counter sessions series" >&2; exit 1; }
 "$promtool" check metrics < "$work/metrics.txt"
 
 # The textfile serve writes is the same bytes /metrics serves.

@@ -38,6 +38,7 @@ var oracleCases = []string{
 	"caches",
 	"b1-caches",
 	"b1-resources",
+	"b2-context",
 }
 
 // topEntries is how many workspaces one root carries.
@@ -336,6 +337,23 @@ func b1ResourcesDoc() *scan.Document {
 	return d
 }
 
+// b2ContextDoc is the B2 context collector: resources[] rows with
+// resource_kind "context" beside a cache root. The rows carry a counter, a
+// directory and an unobservable row; Vigil's block ignores all of them.
+func b2ContextDoc() *scan.Document {
+	d := oracleDoc("lab", true,
+		okRoot("shared", "sccache", 2_000_000_000, noWorkspaces(), []scan.Cache{
+			cache("sccache", 2_000_000_000),
+		}),
+	)
+	d.Resources = []scan.Resource{
+		{ResourceKind: "context", Subject: "harness", Owner: "harness", Used: 45_000, Limit: 100_000, Observed: true, Warnings: []string{}, ContextKind: "counter", ActiveSessions: 3},
+		{ResourceKind: "context", Subject: "notes", Owner: "notes", Used: 120_000_000, Limit: 500_000_000, Observed: true, Warnings: []string{}, ContextKind: "dir"},
+		{ResourceKind: "context", Subject: "stale", Owner: "stale", Used: 0, Limit: 0, Observed: false, Warnings: []string{"unobservable"}, ContextKind: "counter"},
+	}
+	return d
+}
+
 func oracleDocs() map[string]*scan.Document {
 	return map[string]*scan.Document{
 		"full":              fullDoc(),
@@ -348,6 +366,7 @@ func oracleDocs() map[string]*scan.Document {
 		"caches":            cachesDoc(),
 		"b1-caches":         b1CachesDoc(),
 		"b1-resources":      b1ResourcesDoc(),
+		"b2-context":        b2ContextDoc(),
 	}
 }
 
