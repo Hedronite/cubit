@@ -178,6 +178,53 @@
           "internal/memory/proc_darwin.go": 1
         }
       }
+    },
+    "survivors": {
+      "cmd/cubit/cli.go": 2,
+      "cmd/cubit/plan.go": 2,
+      "cmd/cubit/push.go": 3,
+      "cmd/cubit/rlimit_unix.go": 4,
+      "cmd/cubit/textfile.go": 1,
+      "internal/collect/collect.go": 3,
+      "internal/config/check.go": 17,
+      "internal/config/config.go": 13,
+      "internal/config/findings.go": 47,
+      "internal/config/label.go": 6,
+      "internal/contain/refuse.go": 4,
+      "internal/contain/resolve.go": 8,
+      "internal/contain/root.go": 5,
+      "internal/memory/host_linux.go": 9,
+      "internal/memory/memory.go": 6,
+      "internal/memory/proc_linux.go": 6,
+      "internal/plan/plan.go": 14,
+      "internal/push/push.go": 9,
+      "internal/report/report.go": 17,
+      "internal/scan/document.go": 2,
+      "internal/scan/label.go": 9,
+      "internal/scan/resources.go": 13,
+      "internal/scan/scan.go": 32,
+      "internal/serve/bind.go": 6,
+      "internal/serve/serve.go": 9,
+      "internal/textfile/textfile.go": 10,
+      "internal/version/version.go": 5,
+      "internal/volume/statfs_linux.go": 7,
+      "internal/volume/volume.go": 4,
+      "internal/walk/budget.go": 2,
+      "internal/walk/discover.go": 19,
+      "internal/walk/log.go": 1,
+      "internal/walk/profile.go": 5,
+      "internal/walk/stat_unix.go": 1,
+      "internal/walk/walk.go": 12,
+      "scripts/relhelper/main.go": 13
     }
-  }
+  },
+  "survivors_timed_out": [
+    "cmd/cubit/cli.go:serveCmd:CONDITIONALS_NEGATION:ca6b720e4445caac3415f154e28f2e3fbd34a5b6d732b544e22ac368dc5125b6",
+    "internal/contain/refuse.go:realForm:INCREMENT_DECREMENT:8087e29dc1e774970bb0356fd588bfce15df88d604567775c366baee870d5c09",
+    "internal/contain/resolve.go:Resolve:INCREMENT_DECREMENT:8087e29dc1e774970bb0356fd588bfce15df88d604567775c366baee870d5c09",
+    "internal/contain/resolve.go:ResolvePath:INCREMENT_DECREMENT:8087e29dc1e774970bb0356fd588bfce15df88d604567775c366baee870d5c09",
+    "internal/serve/serve.go:Run:CONDITIONALS_NEGATION:bed385b0a7dcf798b91350f8ce43b76be412498a18446c608c97e74430258273",
+    "internal/serve/serve.go:loop:CONDITIONALS_NEGATION:ca6b720e4445caac3415f154e28f2e3fbd34a5b6d732b544e22ac368dc5125b6",
+    "internal/serve/serve.go:loop:CONDITIONALS_NEGATION:f1b97d94110e45275ce70d18b39493d722cfbd735b464c1b84b55060d2c93965"
+  ]
 }
