@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -153,5 +154,38 @@ func TestContextMaxDurationAtIntervalIsAnError(t *testing.T) {
 	f := findCode(fs, CodeDurationGE)
 	if f == nil || f.Severity != Error || f.Field != "context.dirs[0].max_duration" {
 		t.Errorf("got %+v", fs)
+	}
+}
+
+func TestContextMessagesHaveNoTrailingDot(t *testing.T) {
+	base := tmpDir(t)
+	wide := filepath.Join(base, "wide")
+	home := filepath.Join(wide, "home")
+	ssh := filepath.Join(home, ".ssh")
+	for _, d := range []string{wide, ssh} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := cfgFor(t, "roots:\n  - {alias: r, path: "+wide+", mode: sccache}\n"+
+		"context:\n"+
+		"  dirs:\n"+
+		"    - {alias: wide, path: "+wide+"}\n"+
+		"    - {alias: missing-dir, path: "+filepath.Join(base, "missing")+"}\n"+
+		"  counters:\n"+
+		"    - {alias: missing-counter, path: "+filepath.Join(base, "missing.json")+"}\n")
+	fs := Check(cfg, home)
+	trailing := regexp.MustCompile(`context\.(dirs|counters)\[\d+\]\.($|[ '])`)
+	saw := map[string]bool{}
+	for _, f := range fs {
+		if f.Code == CodeRefusedInside || f.Code == CodeContextMissing {
+			saw[f.Code] = true
+		}
+		if trailing.MatchString(f.Message) {
+			t.Errorf("%s message has a trailing dot after the index: %q", f.Code, f.Message)
+		}
+	}
+	if !saw[CodeRefusedInside] || !saw[CodeContextMissing] {
+		t.Fatalf("missing expected findings: %+v", fs)
 	}
 }

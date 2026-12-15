@@ -110,3 +110,40 @@ func TestContextScanStaleAndLegacyOmitted(t *testing.T) {
 		t.Fatalf("legacy JSON carries resources:\n%s", out)
 	}
 }
+
+func TestContextScanWiresDepthGuardAndCancel(t *testing.T) {
+	base := t.TempDir()
+	deep := filepath.Join(base, "a", "b")
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(deep, "deep.bin"), bytes.Repeat([]byte("x"), 1<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ref, err := ctxcollectRefuser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{
+		Host: "lab", Refuse: ref, DepthGuard: 2,
+		Context: &ContextSpec{Dirs: []ctxcollect.DirSpec{{Alias: "notes", Path: base, MaxFiles: 100000, MaxDuration: time.Minute}}},
+	}
+	doc, err := Scan(context.Background(), spec, Env{Now: func() time.Time { return fixed }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Resources) != 1 || !doc.Resources[0].Observed || doc.Resources[0].Used >= 1<<20 ||
+		len(doc.Resources[0].Warnings) != 1 || doc.Resources[0].Warnings[0] != "partial" {
+		t.Fatalf("depth guard did not reach the context collector: %+v", doc.Resources)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	cancelled, err := Scan(ctx, spec, Env{Now: func() time.Time { return fixed }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cancelled.Resources) != 1 || !cancelled.Resources[0].Observed || cancelled.Resources[0].Used != 0 ||
+		len(cancelled.Resources[0].Warnings) != 1 || cancelled.Resources[0].Warnings[0] != "truncated" {
+		t.Fatalf("cancellation did not reach the context collector: %+v", cancelled.Resources)
+	}
+}

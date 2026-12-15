@@ -206,7 +206,7 @@ func Scan(ctx context.Context, spec Spec, env Env) (*Document, error) {
 		doc.Warnings = append(doc.Warnings, warns...)
 	}
 	if len(spec.Volumes) > 0 || (spec.Memory != nil && spec.Memory.Enabled) || contextConfigured(spec) {
-		doc.Resources, doc.Memory = buildResources(spec, env)
+		doc.Resources, doc.Memory = buildResources(ctx, spec, env)
 	}
 	now := rfc3339(env.Now())
 	doc.GeneratedAt = now

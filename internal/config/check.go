@@ -262,7 +262,12 @@ func checkContext(c *Config, home string, ref *contain.Refuser, add func(sev, co
 	dirs := make([]resolved, len(c.Context.Dirs))
 	for i := range c.Context.Dirs {
 		d := &c.Context.Dirs[i]
-		at := func(field string) string { return fmt.Sprintf("context.dirs[%d].%s", i, field) }
+		at := func(field string) string {
+			if field == "" {
+				return fmt.Sprintf("context.dirs[%d]", i)
+			}
+			return fmt.Sprintf("context.dirs[%d].%s", i, field)
+		}
 		claim(d.Alias, "dirs", at("alias"), i)
 		if du := d.EffectiveMaxDuration(); du >= c.EffectiveInterval() {
 			add(Error, CodeDurationGE, at("max_duration"),
@@ -322,7 +327,12 @@ func checkContext(c *Config, home string, ref *contain.Refuser, add func(sev, co
 	counters := make([]resolved, len(c.Context.Counters))
 	for i := range c.Context.Counters {
 		ct := &c.Context.Counters[i]
-		at := func(field string) string { return fmt.Sprintf("context.counters[%d].%s", i, field) }
+		at := func(field string) string {
+			if field == "" {
+				return fmt.Sprintf("context.counters[%d]", i)
+			}
+			return fmt.Sprintf("context.counters[%d].%s", i, field)
+		}
 		claim(ct.Alias, "counters", at("alias"), i)
 		abs, err := ExpandPath(ct.Path, home)
 		if err != nil {

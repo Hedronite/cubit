@@ -191,7 +191,7 @@
           "$ref": "#/$defs/path"
         },
         "limit_bytes": {
-          "description": "Optional byte limit for the directory; emitted as resources[].limit and cubit_context_limit_bytes when set.",
+          "description": "Optional byte limit for the directory; emitted as resources[].limit and cubit_context_dir_limit_bytes when set.",
           "type": "integer",
           "minimum": 1
         },

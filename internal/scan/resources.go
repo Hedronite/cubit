@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"context"
 	"sort"
 
 	ctxcollect "github.com/Hedronite/cubit/internal/context"
@@ -11,7 +12,7 @@ import (
 // buildResources reads the configured volumes, host memory and context
 // directories/counters once per scan. The order is total: resource_kind, then
 // subject, then owner, so two scans of one machine give the same rows.
-func buildResources(spec Spec, env Env) ([]Resource, *MemoryState) {
+func buildResources(ctx context.Context, spec Spec, env Env) ([]Resource, *MemoryState) {
 	out := make([]Resource, 0, len(spec.Volumes)+1)
 	var state *MemoryState
 	if len(spec.Volumes) > 0 {
@@ -87,8 +88,8 @@ func buildResources(spec Spec, env Env) ([]Resource, *MemoryState) {
 		})
 	}
 	if contextConfigured(spec) {
-		opts := ctxcollect.Options{Refuse: spec.Refuse, Now: env.Now, Stat: env.Stat}
-		for _, d := range ctxcollect.MeasureDirs(spec.Context.Dirs, opts) {
+		opts := ctxcollect.Options{Refuse: spec.Refuse, Now: env.Now, Stat: env.Stat, DepthGuard: spec.DepthGuard}
+		for _, d := range ctxcollect.MeasureDirs(ctx, spec.Context.Dirs, opts) {
 			out = append(out, Resource{
 				ResourceKind: "context", Subject: d.Alias, Owner: d.Alias,
 				Used: d.Used, Limit: d.Limit, Reclaimable: 0,

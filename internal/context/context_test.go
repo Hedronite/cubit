@@ -2,13 +2,18 @@ package context
 
 import (
 	"bytes"
+	"context"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Hedronite/cubit/internal/config"
 	"github.com/Hedronite/cubit/internal/contain"
+	"github.com/Hedronite/cubit/internal/walk"
 )
 
 var fixed = time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
@@ -38,13 +43,18 @@ func writeDirFile(t *testing.T, dir, name string, n int) string {
 	return p
 }
 
-func measureOne(t *testing.T, spec DirSpec, o Options) DirUsage {
+func measureOneCtx(t *testing.T, ctx context.Context, spec DirSpec, o Options) DirUsage {
 	t.Helper()
-	out := MeasureDirs([]DirSpec{spec}, o)
+	out := MeasureDirs(ctx, []DirSpec{spec}, o)
 	if len(out) != 1 {
 		t.Fatalf("got %d rows", len(out))
 	}
 	return out[0]
+}
+
+func measureOne(t *testing.T, spec DirSpec, o Options) DirUsage {
+	t.Helper()
+	return measureOneCtx(t, context.Background(), spec, o)
 }
 
 // A regular file with mode 0000 is measured cleanly: the collector only
@@ -113,6 +123,63 @@ func TestContextDirMaxFilesTruncates(t *testing.T) {
 	u := measureOne(t, DirSpec{Alias: "notes", Path: dir, MaxFiles: 2, MaxDuration: time.Minute}, opts(t))
 	if !u.Observed || len(u.Warnings) != 1 || u.Warnings[0] != "truncated" {
 		t.Fatalf("got %+v, want observed with truncated", u)
+	}
+}
+
+func TestContextDirDepthGuard(t *testing.T) {
+	dir := t.TempDir()
+	writeDirFile(t, filepath.Join(dir, "a"), "shallow.bin", 4096)
+	writeDirFile(t, filepath.Join(dir, "a", "b", "c"), "deep.bin", 1<<20)
+	o := opts(t)
+	o.DepthGuard = 2
+	u := measureOne(t, DirSpec{Alias: "notes", Path: dir, MaxFiles: 100000, MaxDuration: time.Minute}, o)
+	if !u.Observed || u.Used >= 1<<20 {
+		t.Fatalf("a directory below the depth guard was measured: %+v", u)
+	}
+	if len(u.Warnings) != 1 || u.Warnings[0] != "partial" {
+		t.Fatalf("warnings = %v, want [partial]", u.Warnings)
+	}
+}
+
+func TestContextDepthGuardDefaultsToConfig(t *testing.T) {
+	if got := (Options{}).depthGuard(); got != config.DepthGuard {
+		t.Fatalf("default depth guard = %d, want config.DepthGuard (%d)", got, config.DepthGuard)
+	}
+}
+
+func TestContextDirCancelIsTruncated(t *testing.T) {
+	dir := t.TempDir()
+	for i := 0; i < 20; i++ {
+		writeDirFile(t, dir, fmt.Sprintf("f%02d", i), 4096)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	o := opts(t)
+	o.Stat = func(fi fs.FileInfo) (walk.Stat, bool) {
+		calls++
+		if calls == 2 {
+			cancel()
+		}
+		return walk.StatOf(fi)
+	}
+	u := measureOneCtx(t, ctx, DirSpec{Alias: "notes", Path: dir, MaxFiles: 100000, MaxDuration: time.Minute}, o)
+	if !u.Observed || u.Used >= int64(20*4096) {
+		t.Fatalf("a cancelled measurement did not stop early: %+v", u)
+	}
+	if len(u.Warnings) != 1 || u.Warnings[0] != "truncated" {
+		t.Fatalf("warnings = %v, want [truncated]", u.Warnings)
+	}
+}
+
+func TestContextDirCancelBeforeStart(t *testing.T) {
+	dir := t.TempDir()
+	writeDirFile(t, dir, "state.bin", 4096)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	u := measureOneCtx(t, ctx, DirSpec{Alias: "notes", Path: dir, LimitBytes: 7, MaxFiles: 100000, MaxDuration: time.Minute}, opts(t))
+	if !u.Observed || u.Used != 0 || u.Limit != 7 || len(u.Warnings) != 1 || u.Warnings[0] != "truncated" {
+		t.Fatalf("cancelled before start: %+v", u)
 	}
 }
 

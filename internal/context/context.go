@@ -12,10 +12,12 @@
 package context
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"time"
 
+	"github.com/Hedronite/cubit/internal/config"
 	"github.com/Hedronite/cubit/internal/contain"
 	"github.com/Hedronite/cubit/internal/walk"
 )
@@ -67,9 +69,18 @@ type CounterUsage struct {
 
 // Options carries the shared seams for one collection pass.
 type Options struct {
-	Refuse *contain.Refuser // built from contain.NewRefuser, includes Builtin
-	Now    func() time.Time // nil: time.Now
-	Stat   walk.StatFunc    // nil: walk.StatOf
+	Refuse     *contain.Refuser // built from contain.NewRefuser, includes Builtin
+	Now        func() time.Time // nil: time.Now
+	Stat       walk.StatFunc    // nil: walk.StatOf
+	DepthGuard int              // 0: config.DepthGuard (64)
+}
+
+// depthGuard returns the configured depth guard or config.DepthGuard.
+func (o Options) depthGuard() int {
+	if o.DepthGuard > 0 {
+		return o.DepthGuard
+	}
+	return config.DepthGuard
 }
 
 func (o Options) now() func() time.Time {
@@ -103,11 +114,15 @@ func (o Options) stat(fi fs.FileInfo) (walk.Stat, bool) {
 }
 
 // MeasureDirs measures every declared directory in order. It never returns
-// nil; an empty list gives an empty slice.
-func MeasureDirs(specs []DirSpec, opts Options) []DirUsage {
+// nil; an empty list gives an empty slice. A cancelled ctx stops the current
+// directory and every later one with a truncated warning.
+func MeasureDirs(ctx context.Context, specs []DirSpec, opts Options) []DirUsage {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	out := make([]DirUsage, 0, len(specs))
 	for _, spec := range specs {
-		out = append(out, measureDir(spec, opts))
+		out = append(out, measureDir(ctx, spec, opts))
 	}
 	return out
 }
