@@ -2,6 +2,16 @@
 
 All notable changes to Cubit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Before 1.0 the three document contracts (`cubit.config/v0`, `cubit.scan/v0`, `cubit.validate/v0`) and the metric names change only by addition.
 
+## Unreleased
+
+### Added
+
+- `cubit.config/v0`: optional top-level `context` block with `dirs[]` (up to 32) and `counters[]` (up to 32), unique slugs across both, optional `limit_bytes`, `limit_tokens`, `max_files`, `max_duration` and `stale_after`. Context is never a root mode.
+- `cubit.scan/v0`: `resources[]` rows with `resource_kind: "context"`. A legacy config without `volumes`, `memory` or `context` omits `resources` and keeps its document and metric set byte-identical; `cubit.plan/v0` is unchanged.
+- `schemas/cubit.context-counters.v0.schema.json`: the embedded closed schema for harness-written counter files (`apiVersion: cubit.context-counters/v0`, non-negative integers `used_tokens`, `limit_tokens`, `active_sessions`, optional RFC 3339 UTC `updated_at`) with zero free-form strings.
+- `internal/context`: a stat-only bounded directory collector (no symlink following, zero `open(2)` on regular files, `partial`/`truncated`/`unobservable` warnings) and a counter reader that opens once with `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` on unix, checks the descriptor is regular, caps the read at 64 KiB, and validates against the embedded schema. Refused, malformed or stale counters read `observed: false` with `unobservable`.
+- `cubit_context_*` metrics for context directories and counters, the `b2-context` Vigil oracle pair, and `FuzzContextCounters` in the CI fuzz matrix.
+
 ## v0.2.0
 
 This release adds the Wave B1 collectors and the read-only plan. Legacy configs without the new cache modes, volumes or memory keep their document and metric set unchanged.

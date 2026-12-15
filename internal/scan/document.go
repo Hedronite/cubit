@@ -103,9 +103,9 @@ type Warning struct {
 	Count  int    `json:"count"`
 }
 
-// Resource is one host resource row: a configured volume, a cache, or host
-// memory. It is emitted only when volumes or memory are configured, so a legacy
-// document has no resources key at all.
+// Resource is one host resource row: a configured volume, host memory, or a
+// context directory/counter. It is emitted only when volumes, memory or context
+// are configured, so a legacy document has no resources key at all.
 type Resource struct {
 	ResourceKind string   `json:"resource_kind"`
 	Subject      string   `json:"subject"`
@@ -119,6 +119,12 @@ type Resource struct {
 	// Available is for the volume gauges; the resource contract has no such
 	// member, so it is never written.
 	Available int64 `json:"-"`
+
+	// ContextKind ("dir" or "counter") and ActiveSessions are for the context
+	// gauges. The resource contract has no such members, so they are never
+	// written; a counter row's Used and Limit carry token counts.
+	ContextKind    string `json:"-"`
+	ActiveSessions int64  `json:"-"`
 }
 
 // MemoryState is the host memory detail a collector needs for its gauges. It

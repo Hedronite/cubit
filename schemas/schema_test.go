@@ -123,6 +123,171 @@ func TestScanResources(t *testing.T) {
 	}
 }
 
+// TestConfigContextBlock: the optional context block validates and refuses a
+// context root mode, oversized lists, bad slugs/paths and unknown keys.
+func TestConfigContextBlock(t *testing.T) {
+	s := compile(t, schemas.Config)
+	doc := func() map[string]any {
+		return map[string]any{
+			"apiVersion": "cubit.config/v0",
+			"roots":      []any{map[string]any{"alias": "r", "path": "/srv/r", "mode": "sccache"}},
+			"context": map[string]any{
+				"dirs": []any{map[string]any{
+					"alias": "notes", "path": "/srv/notes", "limit_bytes": 100,
+					"max_files": 2000, "max_duration": "30s",
+				}},
+				"counters": []any{map[string]any{
+					"alias": "harness", "path": "/srv/counter.json",
+					"limit_tokens": 1000, "stale_after": "10m",
+				}},
+			},
+		}
+	}
+	if err := s.Validate(instance(t, doc())); err != nil {
+		t.Fatalf("a context config is refused: %v", err)
+	}
+	// A context block may declare only one of the two lists.
+	onlyDirs := doc()
+	delete(onlyDirs["context"].(map[string]any), "counters")
+	if err := s.Validate(instance(t, onlyDirs)); err != nil {
+		t.Fatalf("context with only dirs is refused: %v", err)
+	}
+	if err := s.Validate(instance(t, map[string]any{
+		"apiVersion": "cubit.config/v0",
+		"roots":      []any{map[string]any{"alias": "r", "path": "/srv/r", "mode": "sccache"}},
+		"context":    map[string]any{},
+	})); err != nil {
+		t.Fatalf("empty context block is refused: %v", err)
+	}
+	cases := map[string]func(map[string]any){
+		"context is a root mode": func(d map[string]any) {
+			d["roots"] = []any{map[string]any{"alias": "r", "path": "/srv/r", "mode": "context"}}
+		},
+		"unknown context key": func(d map[string]any) {
+			d["context"].(map[string]any)["labels"] = []any{}
+		},
+		"unknown dir key": func(d map[string]any) {
+			d["context"].(map[string]any)["dirs"].([]any)[0].(map[string]any)["label"] = "x"
+		},
+		"unknown counter key": func(d map[string]any) {
+			d["context"].(map[string]any)["counters"].([]any)[0].(map[string]any)["seat"] = "x"
+		},
+		"bad slug": func(d map[string]any) {
+			d["context"].(map[string]any)["dirs"].([]any)[0].(map[string]any)["alias"] = "Notes!"
+		},
+		"relative path": func(d map[string]any) {
+			d["context"].(map[string]any)["counters"].([]any)[0].(map[string]any)["path"] = "relative.json"
+		},
+		"too many dirs": func(d map[string]any) {
+			items := make([]any, 33)
+			for i := range items {
+				items[i] = map[string]any{"alias": "d", "path": "/srv/n"}
+			}
+			d["context"].(map[string]any)["dirs"] = items
+		},
+		"too many counters": func(d map[string]any) {
+			items := make([]any, 33)
+			for i := range items {
+				items[i] = map[string]any{"alias": "c", "path": "/srv/c.json"}
+			}
+			d["context"].(map[string]any)["counters"] = items
+		},
+		"empty dirs": func(d map[string]any) {
+			d["context"].(map[string]any)["dirs"] = []any{}
+		},
+		"max_files below floor": func(d map[string]any) {
+			d["context"].(map[string]any)["dirs"].([]any)[0].(map[string]any)["max_files"] = 10
+		},
+		"limit bytes zero": func(d map[string]any) {
+			d["context"].(map[string]any)["dirs"].([]any)[0].(map[string]any)["limit_bytes"] = 0
+		},
+		"bad duration": func(d map[string]any) {
+			d["context"].(map[string]any)["counters"].([]any)[0].(map[string]any)["stale_after"] = "10 minutes"
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			d := doc()
+			mutate(d)
+			if err := s.Validate(instance(t, d)); err == nil {
+				t.Fatal("schema accepted a document it must reject")
+			}
+		})
+	}
+}
+
+// TestScanContextResource: a context row is a closed resource row, never a
+// root mode, and its warnings are the closed resource warnings.
+func TestScanContextResource(t *testing.T) {
+	s := compile(t, schemas.Scan)
+	doc := map[string]any{
+		"apiVersion": "cubit.scan/v0", "generated_at": "2026-01-15T12:00:00Z",
+		"roots": []any{}, "caps": map[string]any{"max_workers": 1, "depth_guard": 64}, "warnings": []any{},
+		"resources": []any{map[string]any{
+			"resource_kind": "context", "subject": "notes", "owner": "notes",
+			"used": 10, "limit": 20, "reclaimable": 0, "observed": true,
+			"warnings": []any{"partial", "truncated"},
+		}},
+	}
+	if err := s.Validate(instance(t, doc)); err != nil {
+		t.Fatalf("context resource row refused: %v", err)
+	}
+	bad := map[string]any{
+		"apiVersion": "cubit.scan/v0", "generated_at": "2026-01-15T12:00:00Z",
+		"roots": []any{}, "caps": map[string]any{"max_workers": 1, "depth_guard": 64}, "warnings": []any{},
+		"resources": []any{map[string]any{
+			"resource_kind": "context", "subject": "notes", "owner": "notes",
+			"used": 10, "limit": 20, "reclaimable": 0, "observed": true,
+			"warnings": []any{"seat-name"},
+		}},
+	}
+	if err := s.Validate(instance(t, bad)); err == nil {
+		t.Fatal("free-text context warning accepted")
+	}
+}
+
+// TestContextCountersSchema: the embedded counter schema is closed, integer
+// only, and accepts only a UTC timestamp as text.
+func TestContextCountersSchema(t *testing.T) {
+	s := compile(t, schemas.Counters)
+	base := func() map[string]any {
+		return map[string]any{
+			"apiVersion":  "cubit.context-counters/v0",
+			"used_tokens": 1, "limit_tokens": 2, "active_sessions": 0,
+		}
+	}
+	if err := s.Validate(instance(t, base())); err != nil {
+		t.Fatalf("minimal counter refused: %v", err)
+	}
+	withUpdated := base()
+	withUpdated["updated_at"] = "2026-01-15T12:00:00Z"
+	if err := s.Validate(instance(t, withUpdated)); err != nil {
+		t.Fatalf("counter with updated_at refused: %v", err)
+	}
+	cases := map[string]func(map[string]any){
+		"wrong apiVersion": func(d map[string]any) { d["apiVersion"] = "cubit.context-counters/v1" },
+		"missing used":     func(d map[string]any) { delete(d, "used_tokens") },
+		"missing limit":    func(d map[string]any) { delete(d, "limit_tokens") },
+		"missing sessions": func(d map[string]any) { delete(d, "active_sessions") },
+		"extra seat":       func(d map[string]any) { d["seat"] = "operator" },
+		"extra path":       func(d map[string]any) { d["path"] = "/srv/counter.json" },
+		"negative used":    func(d map[string]any) { d["used_tokens"] = -1 },
+		"fractional used":  func(d map[string]any) { d["used_tokens"] = 1.5 },
+		"string count":     func(d map[string]any) { d["limit_tokens"] = "2" },
+		"offset timestamp": func(d map[string]any) { d["updated_at"] = "2026-01-15T12:00:00+02:00" },
+		"free text update": func(d map[string]any) { d["updated_at"] = "now" },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			d := base()
+			mutate(d)
+			if err := s.Validate(instance(t, d)); err == nil {
+				t.Fatal("schema accepted a counter document it must reject")
+			}
+		})
+	}
+}
+
 // TestConfigVolumesAndMemory: the new optional blocks validate, and a key
 // outside the owner-map grammar is refused.
 func TestConfigVolumesAndMemory(t *testing.T) {

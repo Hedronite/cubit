@@ -69,7 +69,10 @@
             "home_unknown",
             "root_is_workspace",
             "volume_missing",
-            "owner_map_key"
+            "owner_map_key",
+            "context_missing",
+            "context_file",
+            "context_unreadable"
           ]
         },
         "severity": {

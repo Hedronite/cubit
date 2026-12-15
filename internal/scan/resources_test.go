@@ -2,6 +2,7 @@ package scan
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func TestBuildResourcesSortedAndComplete(t *testing.T) {
 		HostMemory: fakeHost{host: memory.Host{Total: 10_000, Used: 6000, Available: 4000, SwapTotal: 2000, SwapUsed: 500, Compressed: 100, Pressure: "normal"}},
 		Processes:  fakeProcs{{Base: "cargo", RSS: 300}, {Base: "node", RSS: 200}, {Base: "mystery", RSS: 100}},
 	}
-	resources, state := buildResources(spec, env)
+	resources, state := buildResources(context.Background(), spec, env)
 	if len(resources) != 5 {
 		t.Fatalf("resources = %+v", resources)
 	}
@@ -70,7 +71,7 @@ func TestBuildResourcesUnconfiguredIsNil(t *testing.T) {
 		"disabled": {Memory: &MemorySpec{Enabled: false}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			resources, state := buildResources(spec, Env{})
+			resources, state := buildResources(context.Background(), spec, Env{})
 			if resources != nil || state != nil {
 				t.Fatalf("%+v %+v", resources, state)
 			}
@@ -100,7 +101,7 @@ func TestResourcesAreOmittedFromLegacyJSON(t *testing.T) {
 func TestBuildResourcesOwnerRowsSignalUnobservableAndPartial(t *testing.T) {
 	spec := Spec{Memory: &MemorySpec{Enabled: true, TopOwners: 2, OwnerMap: map[string]string{"cargo": "builder"}}}
 	host := fakeHost{host: memory.Host{Total: 1000, Pressure: "normal"}}
-	resources, _ := buildResources(spec, Env{HostMemory: host, Processes: fakeProcs{{Base: "cargo", RSS: 0}}})
+	resources, _ := buildResources(context.Background(), spec, Env{HostMemory: host, Processes: fakeProcs{{Base: "cargo", RSS: 0}}})
 	var owners *Resource
 	for i := range resources {
 		if resources[i].Subject == "owners" {
@@ -119,7 +120,7 @@ func (partialProcs) Partial() bool                          { return true }
 
 func TestBuildResourcesPartialOwnerRow(t *testing.T) {
 	spec := Spec{Memory: &MemorySpec{Enabled: true, TopOwners: 2, OwnerMap: map[string]string{"cargo": "builder"}}}
-	resources, _ := buildResources(spec, Env{
+	resources, _ := buildResources(context.Background(), spec, Env{
 		HostMemory: fakeHost{host: memory.Host{Total: 1000, Pressure: "normal"}},
 		Processes:  partialProcs{{Base: "cargo", RSS: 10}},
 	})

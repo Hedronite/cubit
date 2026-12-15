@@ -16,6 +16,7 @@ Cubit reads one YAML file, `cubit.config/v0`. It is decoded strictly: an unknown
 | `roots` | required | One to 32 roots. |
 | `volumes` | none | Up to 32 filesystem headroom probes: `{alias, path}`. The alias is the only name reported. |
 | `memory` | none | Optional host memory collector: `{enabled, top_owners, owner_map}`. Absent or disabled emits no memory row. |
+| `context` | none | Optional R6 context collector: `{dirs, counters}`, up to 32 of each. Emits only `resources[]` rows with `resource_kind: "context"` and `cubit_context_*` metrics; never a root mode. |
 
 ## Roots
 
@@ -53,7 +54,15 @@ Owner rows sort by bytes descending, tie by owner, with `other` last and any dec
 
 `volumes[]` reports used, total and available bytes from `statfs` only; the path is never opened. A volume that cannot be read is `observed: false` with the `unobservable` warning and no size series.
 
-Configured volumes and enabled memory add `resources[]` to `cubit.scan/v0` and their metrics. A config with neither omits `resources` entirely, so a legacy document and its metric set are unchanged.
+## Context
+
+`context` is optional and has two lists, `dirs[]` and `counters[]`, at most 32 of each. Context is never a root mode: every row appears only in `resources[]` with `resource_kind: "context"` and in the `cubit_context_*` metrics. A config without `context` is byte-identical to before, and `cubit.plan/v0` is unchanged.
+
+`dirs[]` entries are `{alias, path, limit_bytes?, max_files?, max_duration?}`. Aliases are slugs and are unique across `context.dirs` and `context.counters`. `cubit validate` requires each path to exist, resolve outside every refused prefix, be a directory, and resolve to a distinct real path from every other context directory. The collector measures a declared directory stat-only: it opens directories through `os.Root`, lstat's every entry, counts allocated blocks (`st_blocks * 512`), never follows a symlink and never opens a regular file. A refused subtree is skipped, and a directory at the depth guard (64) is counted but not descended into, making the row `partial`; a cap (`max_files`, default 2,000,000; `max_duration`, default 30s and must be under `scan.interval`) or scan cancellation makes it `truncated`; a directory that cannot be listed is `observed: false` with `unobservable`. `limit_bytes` is reported as the row's `limit` and as `cubit_context_dir_limit_bytes`; without it no limit series is emitted.
+
+`counters[]` entries are `{alias, path, limit_tokens?, stale_after?}`. A counter file is a small closed JSON document validated against [`schemas/cubit.context-counters.v0.schema.json`](../schemas/cubit.context-counters.v0.schema.json): `apiVersion: cubit.context-counters/v0`, non-negative integers `used_tokens`, `limit_tokens` and `active_sessions`, and an optional RFC 3339 UTC `updated_at` trailing `Z`. There are no other fields and no free-form strings: no seat or session names, paths, API calls or credentials. `cubit validate` requires a regular file (not a symlink), outside every refused prefix and with a distinct real path. At scan time the file is opened once with `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` on unix, the opened descriptor must be a regular file, the read is capped at 64 KiB, and a symlink, FIFO, directory, oversize, malformed or refused file reads `observed: false` with `unobservable`. `updated_at` older than `stale_after` (default `10m`) is stale and unobservable; a file without `updated_at` is never stale. `limit_tokens` overrides the file's `limit_tokens` in `resources[]` and metrics. Counter `used` and `limit` are token counts, not bytes.
+
+Configured volumes, enabled memory and configured context add `resources[]` to `cubit.scan/v0` and their metrics, sorted by `resource_kind`, `subject`, `owner`. A config with none of them omits `resources` entirely, so a legacy document and its metric set are unchanged.
 
 ## Workspace labels
 
@@ -78,6 +87,7 @@ Beyond the schema, and all at once rather than stopping at the first error, each
 - two roots that resolve to the same real path;
 - two `names` entries that declare the same slug, or a declared slug equal to a derived label;
 - a volume alias used twice, a volume path that is missing, not a directory, inside a refused prefix, or shared by two aliases' real path;
+- a context alias used twice across `context.dirs` and `context.counters`, a context directory path that is missing or not a directory, a context counter that is missing, a symlink or not a regular file, any context path inside a refused prefix or shared by two entries' real path, or a context directory's `max_duration` at or above `scan.interval`;
 - `scan.interval` under 30s, or a root's `max_duration` at or above it;
 - a `workspace-root` whose top level looks like a target dir (`debug/` or `release/` present): a warning that suggests `mode: target-dir`. `mode` is always required; Cubit never guesses it. A scan that finds no workspaces under a `workspace-root` reports a `no_workspaces` warning for the same reason.
 
@@ -103,18 +113,21 @@ Every finding `validate` or `scan` reports carries a stable `code`, shown in `cu
 | `names_key` | error | A `names` key that is not a usable relative path. |
 | `wrong_type` | error | A value of the wrong type. |
 | `invalid_value` | error | Anything else the schema rejects. |
-| `duplicate_alias` | error | Two roots share an alias. |
+| `duplicate_alias` | error | Two roots, or two context entries, share an alias. |
 | `overlapping_roots` | error | One root lies inside another. |
-| `same_real_path` | error | Two roots resolve to one directory. |
-| `refused_root` | error | A root, or the place it resolves to, is inside a refused prefix. |
-| `path_invalid` | error | A path with a `.` or `..` part, or `~/` with no home. |
-| `not_a_directory` | error | A root that is a file. |
+| `same_real_path` | error | Two roots, volumes or context entries resolve to one path. |
+| `refused_root` | error | A root or context path, or the place it resolves to, is inside a refused prefix. |
+| `path_invalid` | error | A path with a `.` or `..` part, or `~/` with no home. Also applies to context paths. |
+| `not_a_directory` | error | A root or context directory that is a file. |
 | `interval_floor` | error | `scan.interval` under 30s. |
-| `duration_ge_interval` | error | A root's `max_duration` at or above `scan.interval`. |
+| `duration_ge_interval` | error | A root's or context directory's `max_duration` at or above `scan.interval`. |
 | `duplicate_slug` | error | Two `names` entries declare one slug, or a declared slug equals a derived label. |
 | `home_unknown` | error | A `~/` refuse entry and no home directory. |
 | `volume_missing` | error | A volume's path does not exist now. |
 | `owner_map_key` | error | A `memory.owner_map` key with `/`, a backslash, NUL or `..`, or outside 1–255 characters. |
+| `context_file` | error | A context counter path that is a symlink or not a regular file. |
+| `context_missing` | warning | A context directory or counter path that does not exist now. A scan reports it unobservable. |
+| `context_unreadable` | warning | A context path that cannot be resolved or inspected now. |
 | `root_missing` | warning | A root's path does not exist now. A scan reports `root_missing`. |
 | `root_unreadable` | warning | A root's path cannot be resolved now. |
 | `root_is_workspace` | warning | A `workspace-root` that is itself a Cargo workspace (holds `Cargo.toml` and `target/`): it measures the workspaces below it, so it finds none. Point a `target-dir` root at its `target/`. |

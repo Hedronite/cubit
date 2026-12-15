@@ -254,6 +254,11 @@ func (c *Collector) render(withCounters bool) (string, error) {
 		{name: "cubit_memory_compressed_bytes", typ: "gauge", help: "Host memory in the compressor, where the OS reports it."},
 		{name: "cubit_memory_pressure", typ: "gauge", help: "Host memory pressure level; one series reads 1."},
 		{name: "cubit_memory_owner_used_bytes", typ: "gauge", help: "Resident bytes attributed to one configured owner."},
+		{name: "cubit_context_dir_used_bytes", typ: "gauge", help: "Allocated bytes of one configured context directory."},
+		{name: "cubit_context_dir_limit_bytes", typ: "gauge", help: "Configured byte limit of one context directory."},
+		{name: "cubit_context_counter_used_tokens", typ: "gauge", help: "Tokens used according to one configured context counter."},
+		{name: "cubit_context_counter_limit_tokens", typ: "gauge", help: "Token limit of one configured context counter."},
+		{name: "cubit_context_counter_active_sessions", typ: "gauge", help: "Active sessions according to one configured context counter."},
 		{name: "cubit_workspaces", typ: "gauge", help: "Workspaces found, labelled or not."},
 		{name: "cubit_workspaces_unlabeled", typ: "gauge", help: "Workspaces beyond max_workspaces that got no label."},
 		{name: "cubit_workspaces_unlabeled_bytes", typ: "gauge", help: "Bytes of the workspaces that got no label."},
@@ -328,6 +333,25 @@ func (c *Collector) render(withCounters bool) (string, error) {
 		by["cubit_volume_used_bytes"].add(l, itoa(r.Used))
 		by["cubit_volume_limit_bytes"].add(l, itoa(r.Limit))
 		by["cubit_volume_available_bytes"].add(l, itoa(r.Available))
+	}
+	for _, r := range c.resources {
+		if r.ResourceKind != "context" || !r.Observed {
+			continue
+		}
+		l := label("context", r.Subject)
+		switch r.ContextKind {
+		case "dir":
+			by["cubit_context_dir_used_bytes"].add(l, itoa(r.Used))
+			if r.Limit > 0 {
+				by["cubit_context_dir_limit_bytes"].add(l, itoa(r.Limit))
+			}
+		case "counter":
+			by["cubit_context_counter_used_tokens"].add(l, itoa(r.Used))
+			by["cubit_context_counter_active_sessions"].add(l, itoa(r.ActiveSessions))
+			if r.Limit > 0 {
+				by["cubit_context_counter_limit_tokens"].add(l, itoa(r.Limit))
+			}
+		}
 	}
 	if m := c.memory; m != nil && m.Observed {
 		by["cubit_memory_total_bytes"].add("", itoa(m.Total))

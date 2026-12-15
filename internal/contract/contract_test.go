@@ -429,20 +429,23 @@ func parseMetrics(t *testing.T) []metric {
 func TestMetricTable(t *testing.T) {
 	// Count and flag names that carry no unit suffix, on purpose.
 	unitless := map[string]bool{
-		"cubit_workspaces":           true,
-		"cubit_workspaces_unlabeled": true,
-		"cubit_skipped_entries":      true,
-		"cubit_scan_success":         true,
-		"cubit_scan_partial":         true,
-		"cubit_build_info":           true,
-		"cubit_root_info":            true,
-		"cubit_memory_pressure":      true,
+		"cubit_workspaces":                      true,
+		"cubit_workspaces_unlabeled":            true,
+		"cubit_skipped_entries":                 true,
+		"cubit_scan_success":                    true,
+		"cubit_scan_partial":                    true,
+		"cubit_build_info":                      true,
+		"cubit_root_info":                       true,
+		"cubit_memory_pressure":                 true,
+		"cubit_context_counter_used_tokens":     true,
+		"cubit_context_counter_limit_tokens":    true,
+		"cubit_context_counter_active_sessions": true,
 	}
 	bannedSuffix := []string{"_kb", "_mb", "_gb", "_mib", "_gib", "_kib", "_ms", "_millis", "_percent", "_pct", "_ratio"}
 	allowedLabels := map[string]bool{
 		"root": true, "workspace": true, "profile": true, "kind": true,
 		"reason": true, "result": true, "mode": true, "version": true, "revision": true, "go_version": true,
-		"volume": true, "owner": true, "level": true,
+		"volume": true, "owner": true, "level": true, "context": true,
 	}
 
 	seen := map[string]bool{}
@@ -490,10 +493,14 @@ func TestMetricTable(t *testing.T) {
 		if m.name == "cubit_memory_owner_used_bytes" && !contains(m.labels, "owner") {
 			t.Errorf("%s: per-owner metric without an owner label", m.name)
 		}
+		if strings.HasPrefix(m.name, "cubit_context_") && !contains(m.labels, "context") {
+			t.Errorf("%s: per-context metric without a context label", m.name)
+		}
 		rootless := m.name == "cubit_build_info" || m.name == "cubit_scans_total" ||
-			strings.HasPrefix(m.name, "cubit_volume_") || strings.HasPrefix(m.name, "cubit_memory_")
+			strings.HasPrefix(m.name, "cubit_volume_") || strings.HasPrefix(m.name, "cubit_memory_") ||
+			strings.HasPrefix(m.name, "cubit_context_")
 		if !rootless && !contains(m.labels, "root") {
-			t.Errorf("%s: every metric except build info, scans_total, volume and memory carries a root label", m.name)
+			t.Errorf("%s: every metric except build info, scans_total, volume, memory and context carries a root label", m.name)
 		}
 	}
 }
