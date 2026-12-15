@@ -1,0 +1,183 @@
+{
+  "build": {
+    "cgo_enabled": true,
+    "goarch": "amd64",
+    "goos": "linux",
+    "tags": []
+  },
+  "judged": [
+    "G-02",
+    "G-07",
+    "G-08",
+    "G-11",
+    "G-12",
+    "G-16",
+    "G-17",
+    "G-18",
+    "G-19",
+    "G-25",
+    "G-26",
+    "G-33",
+    "G-34",
+    "G-37",
+    "G-38",
+    "G-40",
+    "G-42"
+  ],
+  "judged_laws": 17,
+  "ledger": {
+    "functions": {
+      "github.com/Hedronite/cubit/cmd/cubit.planCmd": 11.440600819299044,
+      "github.com/Hedronite/cubit/cmd/cubit.preflightMessage": 18.744,
+      "github.com/Hedronite/cubit/cmd/cubit.readScanDocument": 12.327846364883401,
+      "github.com/Hedronite/cubit/internal/collect.Collector.render": 30,
+      "github.com/Hedronite/cubit/internal/config.Check": 34.743484224965705,
+      "github.com/Hedronite/cubit/internal/config.Parse": 15.33016763711495,
+      "github.com/Hedronite/cubit/internal/config.ParseDuration": 11,
+      "github.com/Hedronite/cubit/internal/config.checkVolumes": 23.87258395421661,
+      "github.com/Hedronite/cubit/internal/config.classify": 26.008502396015444,
+      "github.com/Hedronite/cubit/internal/config.unknownKey": 17.094796834638565,
+      "github.com/Hedronite/cubit/internal/contain.Resolve": 11,
+      "github.com/Hedronite/cubit/internal/contain.ResolvePath": 11,
+      "github.com/Hedronite/cubit/internal/contain.parseEntry": 11,
+      "github.com/Hedronite/cubit/internal/contain.realForm": 11.032493034809171,
+      "github.com/Hedronite/cubit/internal/memory.Collect": 12.008192990441511,
+      "github.com/Hedronite/cubit/internal/memory.LinuxLister.Processes": 16.820839831796732,
+      "github.com/Hedronite/cubit/internal/memory.LinuxReader.ReadHost": 16.041666666666664,
+      "github.com/Hedronite/cubit/internal/plan.Build": 24.13218981886799,
+      "github.com/Hedronite/cubit/internal/report.notes": 10.014579384749963,
+      "github.com/Hedronite/cubit/internal/report.resources": 10.086383759853147,
+      "github.com/Hedronite/cubit/internal/scan.Scan": 13.928760431508245,
+      "github.com/Hedronite/cubit/internal/scan.buildResources": 16.864,
+      "github.com/Hedronite/cubit/internal/scan.labelWorkspaces": 20.002844788347748,
+      "github.com/Hedronite/cubit/internal/scan.measureUnit": 17.563000000000002,
+      "github.com/Hedronite/cubit/internal/scan.scanRoot": 36.11006792989645,
+      "github.com/Hedronite/cubit/internal/serve.CheckBind": 14,
+      "github.com/Hedronite/cubit/internal/serve.Run": 12.00158024691358,
+      "github.com/Hedronite/cubit/internal/serve.writeTextfile": 10.010797969981644,
+      "github.com/Hedronite/cubit/internal/textfile.Open": 42.55715592135344,
+      "github.com/Hedronite/cubit/internal/textfile.Writer.Write": 21.966869188681144,
+      "github.com/Hedronite/cubit/internal/walk.Profile.String": 12,
+      "github.com/Hedronite/cubit/internal/walk.discoverer.admit": 15.00123284293581,
+      "github.com/Hedronite/cubit/internal/walk.discoverer.dir": 15.336255999999999,
+      "github.com/Hedronite/cubit/internal/walk.discoverer.workspace": 10.16283329940973,
+      "github.com/Hedronite/cubit/internal/walk.walker.entry": 12.022742976723984,
+      "github.com/Hedronite/cubit/internal/walk.walker.tree": 11.550809155853623,
+      "github.com/Hedronite/cubit/scripts/relhelper.run": 20,
+      "github.com/Hedronite/cubit/scripts/relhelper.writeArchive": 11.259944278473364
+    },
+    "laws": {
+      "G-08": {
+        "cmd/cubit/push_test.go": 1,
+        "internal/scan/bench_test.go": 2,
+        "internal/textfile/textfile_test.go": 1
+      },
+      "G-11": {
+        "internal/collect/collect_test.go": 1,
+        "internal/contain/resolve_test.go": 1,
+        "internal/contain/root.go": 1,
+        "internal/push/push_test.go": 12,
+        "internal/push/token_fifo_test.go": 1,
+        "internal/serve/serve_test.go": 8,
+        "internal/textfile/textfile_test.go": 2
+      },
+      "G-12": {
+        "cmd/cubit/cli.go": 8,
+        "cmd/cubit/cli_test.go": 16,
+        "cmd/cubit/main.go": 1,
+        "cmd/cubit/plan.go": 1,
+        "cmd/cubit/push.go": 2,
+        "cmd/cubit/push_test.go": 6,
+        "cmd/cubit/rlimit_unix.go": 1,
+        "cmd/cubit/scan.go": 1,
+        "cmd/cubit/textfile.go": 2,
+        "internal/collect/vigil_test.go": 1,
+        "internal/config/check_test.go": 9,
+        "internal/config/findings.go": 3,
+        "internal/config/findings_test.go": 2,
+        "internal/contain/contain_test.go": 19,
+        "internal/contain/fuzz_test.go": 4,
+        "internal/contain/refuse_real_test.go": 1,
+        "internal/contain/resolve_test.go": 12,
+        "internal/contain/root.go": 5,
+        "internal/contract/contract_test.go": 19,
+        "internal/contract/release_test.go": 3,
+        "internal/push/push.go": 2,
+        "internal/push/push_test.go": 5,
+        "internal/report/report.go": 19,
+        "internal/report/report_test.go": 1,
+        "internal/scan/bench_test.go": 1,
+        "internal/scan/scan.go": 3,
+        "internal/scan/scan_test.go": 10,
+        "internal/serve/serve.go": 1,
+        "internal/serve/serve_test.go": 5,
+        "internal/textfile/textfile.go": 12,
+        "internal/textfile/textfile_test.go": 44,
+        "internal/version/version.go": 1,
+        "internal/walk/cancel_test.go": 3,
+        "internal/walk/discover.go": 3,
+        "internal/walk/discover_test.go": 10,
+        "internal/walk/log_test.go": 2,
+        "internal/walk/walk.go": 2,
+        "internal/walk/walk_test.go": 17,
+        "schemas/schema_test.go": 7,
+        "scripts/relhelper/main.go": 3
+      },
+      "G-16": {
+        "cmd/cubit/push_test.go": 1,
+        "internal/collect/collect_test.go": 1,
+        "internal/contract/release_test.go": 3,
+        "internal/serve/bind.go": 1,
+        "internal/serve/serve.go": 1,
+        "internal/serve/serve_test.go": 3,
+        "internal/textfile/textfile_test.go": 1,
+        "internal/walk/walk_test.go": 1
+      },
+      "G-17": {
+        "cmd/cubit/cli.go": 2,
+        "cmd/cubit/plan.go": 1,
+        "internal/serve/serve.go": 1
+      },
+      "G-18": {
+        "internal/serve/perf_test.go": 2,
+        "internal/serve/serve_test.go": 14
+      },
+      "G-19": {
+        "internal/push/push.go": 1
+      },
+      "G-25": {
+        "cmd/cubit/textfile.go": 1
+      },
+      "G-42": {
+        "cmd/cubit/signals.go": 1,
+        "internal/scan/scan.go": 1,
+        "internal/serve/serve.go": 2
+      }
+    },
+    "packages": {
+      "github.com/Hedronite/cubit/internal/version": {"statements_pct": 72.72727272727273, "uncovered": 3},
+      "github.com/Hedronite/cubit/scripts/relhelper": {"statements_pct": 68.31683168316832, "uncovered": 32}
+    },
+    "suppressions": {
+      "nolint": {
+        "gosec": {
+          "cmd/cubit/cli.go": 1,
+          "cmd/cubit/scanfile_other.go": 1,
+          "cmd/cubit/scanfile_unix.go": 1,
+          "internal/memory/proc_darwin.go": 1,
+          "internal/push/token_other.go": 1,
+          "internal/push/token_unix.go": 1,
+          "internal/serve/serve.go": 1,
+          "internal/textfile/textfile.go": 1,
+          "internal/volume/statfs_darwin.go": 1,
+          "internal/volume/statfs_linux.go": 1,
+          "internal/walk/walk.go": 1,
+          "scripts/relhelper/main.go": 3
+        },
+        "staticcheck": {
+          "internal/memory/proc_darwin.go": 1
+        }
+      }
+    }
+  }
+}
