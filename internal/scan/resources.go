@@ -3,15 +3,17 @@ package scan
 import (
 	"sort"
 
+	ctxcollect "github.com/Hedronite/cubit/internal/context"
 	"github.com/Hedronite/cubit/internal/memory"
 	"github.com/Hedronite/cubit/internal/volume"
 )
 
-// buildResources reads the configured volumes and host memory once per scan.
-// The order is total: resource_kind, then subject, then owner, so two scans of
-// one machine give the same rows.
+// buildResources reads the configured volumes, host memory and context
+// directories/counters once per scan. The order is total: resource_kind, then
+// subject, then owner, so two scans of one machine give the same rows.
 func buildResources(spec Spec, env Env) ([]Resource, *MemoryState) {
 	out := make([]Resource, 0, len(spec.Volumes)+1)
+	var state *MemoryState
 	if len(spec.Volumes) > 0 {
 		probes := make([]volume.Probe, 0, len(spec.Volumes))
 		for _, v := range spec.Volumes {
@@ -67,7 +69,7 @@ func buildResources(spec Spec, env Env) ([]Resource, *MemoryState) {
 				})
 			}
 		}
-		state := &MemoryState{
+		state = &MemoryState{
 			Total: snap.Total, Used: snap.Used, Available: snap.Available,
 			SwapTotal: snap.SwapTotal, SwapUsed: snap.SwapUsed,
 			Compressed: snap.Compressed, CompressedKnown: snap.CompressedKnown,
@@ -83,14 +85,31 @@ func buildResources(spec Spec, env Env) ([]Resource, *MemoryState) {
 			}
 			return state.Owners[i].Owner < state.Owners[j].Owner
 		})
-		sort.SliceStable(out, func(i, j int) bool { return lessResource(out[i], out[j]) })
-		return out, state
+	}
+	if contextConfigured(spec) {
+		opts := ctxcollect.Options{Refuse: spec.Refuse, Now: env.Now, Stat: env.Stat}
+		for _, d := range ctxcollect.MeasureDirs(spec.Context.Dirs, opts) {
+			out = append(out, Resource{
+				ResourceKind: "context", Subject: d.Alias, Owner: d.Alias,
+				Used: d.Used, Limit: d.Limit, Reclaimable: 0,
+				Observed: d.Observed, Warnings: nonNilWarnings(d.Warnings),
+				ContextKind: "dir",
+			})
+		}
+		for _, ct := range ctxcollect.MeasureCounters(spec.Context.Counters, opts) {
+			out = append(out, Resource{
+				ResourceKind: "context", Subject: ct.Alias, Owner: ct.Alias,
+				Used: ct.Used, Limit: ct.Limit, Reclaimable: 0,
+				Observed: ct.Observed, Warnings: nonNilWarnings(ct.Warnings),
+				ContextKind: "counter", ActiveSessions: ct.ActiveSessions,
+			})
+		}
 	}
 	if len(out) == 0 {
-		return nil, nil
+		return nil, state
 	}
 	sort.SliceStable(out, func(i, j int) bool { return lessResource(out[i], out[j]) })
-	return out, nil
+	return out, state
 }
 
 func lessResource(a, b Resource) bool {

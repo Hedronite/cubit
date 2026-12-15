@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hedronite/cubit/schemas/cubit.context-counters.v0.schema.json",
+  "title": "cubit.context-counters/v0",
+  "description": "Closed harness-written counter document for one Cubit context counter file. Zero free-form strings: no seat or session names, paths, API calls or credentials. Only non-negative integer counts and one optional RFC 3339 UTC timestamp. Validated before any value is used; malformed, refused or stale files emit observed false and warn unobservable.",
+  "type": "object",
+  "required": [
+    "apiVersion",
+    "used_tokens",
+    "limit_tokens",
+    "active_sessions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "cubit.context-counters/v0"
+    },
+    "used_tokens": {
+      "description": "Tokens currently used. Non-negative integer.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "limit_tokens": {
+      "description": "Token limit reported by the harness. Non-negative integer; a configured context.counters[].limit_tokens overrides it in resources[] and metrics.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "active_sessions": {
+      "description": "Active session count. Non-negative integer.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "updated_at": {
+      "description": "Optional RFC 3339 UTC timestamp, trailing Z. Older than stale_after makes the reading stale and unobservable.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    }
+  }
+}

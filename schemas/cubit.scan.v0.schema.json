@@ -32,7 +32,10 @@
     },
     "declaration": {
       "description": "SHA-256 digest of the canonical watch declaration, or null when undeclared.",
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "pattern": "^sha256:[0-9a-f]{64}$"
     },
     "host": {
@@ -73,7 +76,7 @@
       }
     },
     "resources": {
-      "description": "Optional host resources: configured volumes, caches and memory. Omitted when neither volumes nor memory is configured, so a legacy document keeps its bytes.",
+      "description": "Optional host resources: configured volumes, host memory and context directories/counters. Omitted when none of them is configured, so a legacy document keeps its bytes.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/resource"
@@ -90,7 +93,7 @@
       "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
     },
     "bytes": {
-      "description": "Allocated bytes (st_blocks * 512), base units.",
+      "description": "Allocated bytes (st_blocks * 512), base units, or a non-negative count where a resource row's field is tokens.",
       "type": "integer",
       "minimum": 0
     },
@@ -229,8 +232,10 @@
           "enum": [
             "volume",
             "cache",
-            "memory"
-          ]
+            "memory",
+            "context"
+          ],
+          "description": "Closed resource kind. context rows come only from the optional context block; they are never roots."
         },
         "subject": {
           "$ref": "#/$defs/slug"
@@ -239,10 +244,12 @@
           "$ref": "#/$defs/slug"
         },
         "used": {
-          "$ref": "#/$defs/bytes"
+          "$ref": "#/$defs/bytes",
+          "description": "Non-negative integer: allocated bytes (st_blocks * 512) for volume, memory and context directory rows; used tokens for a context counter row."
         },
         "limit": {
-          "$ref": "#/$defs/bytes"
+          "$ref": "#/$defs/bytes",
+          "description": "Non-negative integer: byte limit for volume, memory and context directory rows; token limit for a context counter row."
         },
         "reclaimable": {
           "$ref": "#/$defs/bytes"

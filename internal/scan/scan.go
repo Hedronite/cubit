@@ -13,6 +13,7 @@ import (
 
 	"github.com/Hedronite/cubit/internal/config"
 	"github.com/Hedronite/cubit/internal/contain"
+	ctxcollect "github.com/Hedronite/cubit/internal/context"
 	"github.com/Hedronite/cubit/internal/memory"
 	"github.com/Hedronite/cubit/internal/reason"
 	"github.com/Hedronite/cubit/internal/volume"
@@ -52,6 +53,7 @@ type Spec struct {
 	Roots      []RootSpec
 	Volumes    []VolumeSpec
 	Memory     *MemorySpec
+	Context    *ContextSpec
 	Workers    int
 	Refuse     *contain.Refuser
 	DepthGuard int
@@ -70,6 +72,17 @@ type MemorySpec struct {
 	Enabled   bool
 	TopOwners int
 	OwnerMap  map[string]string
+}
+
+// ContextSpec is the optional R6 context collector. It emits resources[] rows
+// with resource_kind "context" only; it is never a root mode.
+type ContextSpec struct {
+	Dirs     []ctxcollect.DirSpec
+	Counters []ctxcollect.CounterSpec
+}
+
+func contextConfigured(spec Spec) bool {
+	return spec.Context != nil && (len(spec.Context.Dirs) > 0 || len(spec.Context.Counters) > 0)
 }
 
 // Env is what a test replaces: the clock and the stat seam.
@@ -119,6 +132,34 @@ func FromConfig(c *config.Config, home string) (Spec, error) {
 		}
 		s.Memory = &MemorySpec{Enabled: m.Enabled, TopOwners: m.TopOwners, OwnerMap: m.OwnerMap}
 	}
+	if c.Context != nil {
+		cs := &ContextSpec{}
+		for i := range c.Context.Dirs {
+			d := &c.Context.Dirs[i]
+			abs, err := config.ExpandPath(d.Path, home)
+			if err != nil {
+				return Spec{}, err
+			}
+			cs.Dirs = append(cs.Dirs, ctxcollect.DirSpec{
+				Alias: d.Alias, Path: abs, LimitBytes: d.LimitBytes,
+				MaxFiles: d.EffectiveMaxFiles(), MaxDuration: d.EffectiveMaxDuration(),
+			})
+		}
+		for i := range c.Context.Counters {
+			ct := &c.Context.Counters[i]
+			abs, err := config.ExpandPath(ct.Path, home)
+			if err != nil {
+				return Spec{}, err
+			}
+			cs.Counters = append(cs.Counters, ctxcollect.CounterSpec{
+				Alias: ct.Alias, Path: abs, LimitTokens: ct.LimitTokens,
+				StaleAfter: ct.EffectiveStaleAfter(),
+			})
+		}
+		if len(cs.Dirs) > 0 || len(cs.Counters) > 0 {
+			s.Context = cs
+		}
+	}
 	return s, nil
 }
 
@@ -164,7 +205,7 @@ func Scan(ctx context.Context, spec Spec, env Env) (*Document, error) {
 		doc.Roots = append(doc.Roots, root)
 		doc.Warnings = append(doc.Warnings, warns...)
 	}
-	if len(spec.Volumes) > 0 || (spec.Memory != nil && spec.Memory.Enabled) {
+	if len(spec.Volumes) > 0 || (spec.Memory != nil && spec.Memory.Enabled) || contextConfigured(spec) {
 		doc.Resources, doc.Memory = buildResources(spec, env)
 	}
 	now := rfc3339(env.Now())

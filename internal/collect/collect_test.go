@@ -140,8 +140,8 @@ func docMetrics(t *testing.T) map[string]struct {
 			labels []string
 		}{strings.TrimSpace(cells[2]), labels}
 	}
-	if len(out) != 27 {
-		t.Fatalf("parsed %d documented metrics, want 27", len(out))
+	if len(out) != 32 {
+		t.Fatalf("parsed %d documented metrics, want 32", len(out))
 	}
 	return out
 }
@@ -151,6 +151,8 @@ func docMetrics(t *testing.T) map[string]struct {
 func TestEmitsExactlyTheDocumentedMetrics(t *testing.T) {
 	doc := exampleDoc(t)
 	doc.Resources = []scan.Resource{
+		{ResourceKind: "context", Subject: "context-counter", Owner: "context-counter", Used: 7, Limit: 10, Observed: true, Warnings: []string{}, ContextKind: "counter", ActiveSessions: 2},
+		{ResourceKind: "context", Subject: "context-notes", Owner: "context-notes", Used: 5, Limit: 9, Observed: true, Warnings: []string{}, ContextKind: "dir"},
 		{ResourceKind: "volume", Subject: "scratch", Owner: "scratch", Used: 4, Limit: 10, Observed: true, Warnings: []string{}, Available: 6},
 		{ResourceKind: "memory", Subject: "host", Owner: "host", Used: 6, Limit: 10, Observed: true, Warnings: []string{}},
 	}
@@ -589,6 +591,9 @@ func TestResourceMetrics(t *testing.T) {
 			{ResourceKind: "memory", Subject: "host", Owner: "host", Used: 60, Limit: 100, Observed: true, Warnings: []string{}},
 			{ResourceKind: "volume", Subject: "scratch", Owner: "scratch", Used: 40, Limit: 100, Observed: true, Warnings: []string{}, Available: 60},
 			{ResourceKind: "volume", Subject: "gone", Owner: "gone", Observed: false, Warnings: []string{"unobservable"}},
+			{ResourceKind: "context", Subject: "notes", Owner: "notes", Used: 120, Limit: 500, Observed: true, Warnings: []string{}, ContextKind: "dir"},
+			{ResourceKind: "context", Subject: "harness", Owner: "harness", Used: 45, Limit: 100, Observed: true, Warnings: []string{}, ContextKind: "counter", ActiveSessions: 3},
+			{ResourceKind: "context", Subject: "stale", Owner: "stale", Observed: false, Warnings: []string{"unobservable"}, ContextKind: "counter"},
 		},
 		Memory: &scan.MemoryState{
 			Total: 100, Used: 60, Available: 40, SwapTotal: 20, SwapUsed: 5, Compressed: 3,
@@ -611,6 +616,11 @@ func TestResourceMetrics(t *testing.T) {
 		`cubit_memory_pressure{level="normal"} 1`,
 		`cubit_memory_owner_used_bytes{owner="builder"} 30`,
 		`cubit_memory_owner_used_bytes{owner="other"} 10`,
+		`cubit_context_dir_used_bytes{context="notes"} 120`,
+		`cubit_context_dir_limit_bytes{context="notes"} 500`,
+		`cubit_context_counter_used_tokens{context="harness"} 45`,
+		`cubit_context_counter_limit_tokens{context="harness"} 100`,
+		`cubit_context_counter_active_sessions{context="harness"} 3`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q", want)
@@ -618,5 +628,8 @@ func TestResourceMetrics(t *testing.T) {
 	}
 	if strings.Contains(text, `volume="gone"`) {
 		t.Error("an unobserved volume published a gauge")
+	}
+	if strings.Contains(text, `context="stale"`) {
+		t.Error("an unobserved context counter published a gauge")
 	}
 }
