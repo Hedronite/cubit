@@ -1,5 +1,7 @@
 //go:build darwin
 
+//tops:unsafe
+
 package memory
 
 import (
@@ -94,6 +96,7 @@ func procResident(pid int) (int64, error) {
 		uintptr(pid),
 		uintptr(procPIDTaskInfo),
 		0,
+		// SAFETY: info is a fixed local array; &info[0] points to len(info) writable bytes passed to the proc_info syscall.
 		uintptr(unsafe.Pointer(&info[0])), //nolint:gosec // a fixed local buffer passed to proc_info
 		uintptr(len(info)),
 	)
