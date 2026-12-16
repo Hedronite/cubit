@@ -2,7 +2,9 @@
 
 All notable changes to Cubit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Before 1.0 the three document contracts (`cubit.config/v0`, `cubit.scan/v0`, `cubit.validate/v0`) and the metric names change only by addition.
 
-## Unreleased
+## v0.3.0
+
+This release adds the Wave B2 R6 context collector: stat-only context directories and harness-written counter files, exposed through `cubit_context_*` metrics. Legacy configs without a `context` block keep their document and metric set unchanged, and `cubit.plan/v0` is unchanged.
 
 ### Added
 
