@@ -4,6 +4,7 @@ package memory
 
 import (
 	"encoding/binary"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -53,6 +54,86 @@ func TestDarwinHostParsesSysctl(t *testing.T) {
 	}
 	if host != want {
 		t.Fatalf("host = %+v, want %+v", host, want)
+	}
+}
+
+func TestDarwinHostSwapBoundaries(t *testing.T) {
+	exact := append(append(u64(1000), u64(750)...), u64(250)...)
+	for _, tc := range []struct {
+		name      string
+		swap      []byte
+		swapErr   error
+		wantTotal int64
+		wantUsed  int64
+	}{
+		{name: "exact 24 bytes", swap: exact, wantTotal: 1000, wantUsed: 250},
+		{name: "short", swap: exact[:23]},
+		{name: "missing", swapErr: os.ErrNotExist},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &DarwinReader{
+				SysctlUint64: func(string, ...int) (uint64, error) { return 8 << 30, nil },
+				SysctlRaw: func(name string, _ ...int) ([]byte, error) {
+					if name == "vm.swapusage" {
+						return tc.swap, tc.swapErr
+					}
+					return nil, os.ErrNotExist
+				},
+				PageSize: func() int { return 4096 },
+			}
+			host, err := r.ReadHost()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if host.SwapTotal != tc.wantTotal || host.SwapUsed != tc.wantUsed || host.Pressure != "unknown" {
+				t.Fatalf("host = %+v", host)
+			}
+		})
+	}
+}
+
+func TestDarwinHostRejectsUnavailableLookups(t *testing.T) {
+	r := &DarwinReader{
+		SysctlUint64: func(string, ...int) (uint64, error) { return 0, nil },
+		SysctlRaw:    func(string, ...int) ([]byte, error) { return nil, os.ErrNotExist },
+		PageSize:     func() int { return 4096 },
+	}
+	if _, err := r.ReadHost(); err == nil {
+		t.Fatal("zero hw.memsize accepted")
+	}
+	r.SysctlUint64 = func(string, ...int) (uint64, error) { return 8 << 30, errors.New("sysctl failed") }
+	if _, err := r.ReadHost(); err == nil {
+		t.Fatal("failed hw.memsize accepted")
+	}
+	r.SysctlUint64 = func(string, ...int) (uint64, error) { return 8 << 30, nil }
+	r.PageSize = func() int { return 0 }
+	if _, err := r.ReadHost(); err == nil {
+		t.Fatal("zero page size accepted")
+	}
+}
+
+func TestDarwinHostClampsAvailableToTotal(t *testing.T) {
+	values := map[string][]byte{
+		"vm.page_free_count":        u32(1 << 20),
+		"vm.page_speculative_count": u32(1 << 20),
+		"vm.page_purgeable_count":   u32(1 << 20),
+	}
+	r := &DarwinReader{
+		SysctlUint64: func(string, ...int) (uint64, error) { return 8 << 30, nil },
+		SysctlRaw: func(name string, _ ...int) ([]byte, error) {
+			if v, ok := values[name]; ok {
+				return v, nil
+			}
+			return nil, os.ErrNotExist
+		},
+		PageSize: func() int { return 4096 },
+	}
+	host, err := r.ReadHost()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host.Available != 8<<30 || host.Used != 0 {
+		t.Fatalf("host = %+v", host)
 	}
 }
 

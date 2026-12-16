@@ -150,14 +150,19 @@ func TestReleaseWorkflowRunsOnlyOnTagsWithMinimumPermissions(t *testing.T) {
 			t.Errorf("release.yml does not use %s", need)
 		}
 	}
-	// No other workflow publishes.
+	// No other workflow publishes. The Go-TOPS kit release workflow
+	// (go-tops-release.yml) may attest release layers, so it alone outside
+	// release.yml carries attestations: write; no other workflow takes it.
 	for _, f := range workflowFiles(t) {
 		if f == "release.yml" {
 			continue
 		}
 		o := loadWorkflow(t, f)
-		if strings.Contains(o.raw, "gh release") || strings.Contains(o.raw, "attestations: write") || strings.Contains(o.raw, "contents: write") {
+		if strings.Contains(o.raw, "gh release") || strings.Contains(o.raw, "contents: write") {
 			t.Errorf("%s must not publish or take write permissions", f)
+		}
+		if f != "go-tops-release.yml" && strings.Contains(o.raw, "attestations: write") {
+			t.Errorf("%s must not attest or take write permissions", f)
 		}
 	}
 }

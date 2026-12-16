@@ -36,38 +36,53 @@ func (r *DarwinReader) ReadHost() (Host, error) {
 	if page <= 0 {
 		return Host{}, errors.New("page size is unavailable")
 	}
-	pages := func(name string) int64 {
-		raw, err := r.SysctlRaw(name)
-		if err != nil {
-			return 0
-		}
-		n, ok := sysctlUint(raw)
-		if !ok {
-			return 0
-		}
-		return int64FromUint(n)
-	}
-	free := pages("vm.page_free_count")
-	free += pages("vm.page_speculative_count")
-	free += pages("vm.page_purgeable_count")
-	available := free * page
-	if available > int64FromUint(total) {
-		available = int64FromUint(total)
-	}
+	free := r.pageCount("vm.page_free_count")
+	free += r.pageCount("vm.page_speculative_count")
+	free += r.pageCount("vm.page_purgeable_count")
+	limit := int64FromUint(total)
+	available := min(free*page, limit)
 	host := Host{
-		Total: int64FromUint(total), Available: available, Used: int64FromUint(total) - available,
+		Total: limit, Available: available, Used: limit - available,
 		Pressure: "unknown",
 	}
-	if swap, err := r.SysctlRaw("vm.swapusage"); err == nil && len(swap) >= 24 {
-		host.SwapTotal = int64FromUint(binary.LittleEndian.Uint64(swap[0:8]))
-		host.SwapUsed = int64FromUint(binary.LittleEndian.Uint64(swap[16:24]))
-	}
-	if level, err := r.SysctlRaw("kern.memorystatus_vm_pressure_level"); err == nil {
-		if n, ok := sysctlInt32(level); ok {
-			host.Pressure = darwinPressure(n)
-		}
-	}
+	r.readSwap(&host)
+	r.readPressure(&host)
 	return host, nil
+}
+
+// pageCount reads one page counter, returning 0 when the sysctl is absent or
+// not a four- or eight-byte integer.
+func (r *DarwinReader) pageCount(name string) int64 {
+	raw, err := r.SysctlRaw(name)
+	if err != nil {
+		return 0
+	}
+	n, ok := sysctlUint(raw)
+	if !ok {
+		return 0
+	}
+	return int64FromUint(n)
+}
+
+// readSwap fills the swap total and used bytes when vm.swapusage is readable.
+func (r *DarwinReader) readSwap(host *Host) {
+	swap, err := r.SysctlRaw("vm.swapusage")
+	if err != nil || len(swap) < 24 {
+		return
+	}
+	host.SwapTotal = int64FromUint(binary.LittleEndian.Uint64(swap[0:8]))
+	host.SwapUsed = int64FromUint(binary.LittleEndian.Uint64(swap[16:24]))
+}
+
+// readPressure sets the kernel memory pressure level when it is readable.
+func (r *DarwinReader) readPressure(host *Host) {
+	level, err := r.SysctlRaw("kern.memorystatus_vm_pressure_level")
+	if err != nil {
+		return
+	}
+	if n, ok := sysctlInt32(level); ok {
+		host.Pressure = darwinPressure(n)
+	}
 }
 
 // sysctlUint decodes a four- or eight-byte sysctl integer.
