@@ -11,20 +11,29 @@
     "G-08",
     "G-11",
     "G-12",
+    "G-13",
+    "G-15",
     "G-16",
     "G-17",
     "G-18",
     "G-19",
+    "G-20",
     "G-25",
     "G-26",
+    "G-27",
+    "G-32",
     "G-33",
     "G-34",
+    "G-36",
     "G-37",
     "G-38",
+    "G-39",
     "G-40",
-    "G-42"
+    "G-42",
+    "G-43",
+    "G-44"
   ],
-  "judged_laws": 17,
+  "judged_laws": 26,
   "ledger": {
     "functions": {
       "github.com/Hedronite/cubit/cmd/cubit.planCmd": 11.440600819299044,
@@ -136,6 +145,14 @@
         "schemas/schema_test.go": 19,
         "scripts/relhelper/main.go": 3
       },
+      "G-13": {
+        "internal/collect/collect.go": 1
+      },
+      "G-15": {
+        "cmd/cubit/push.go": 1,
+        "internal/walk/discover.go": 1,
+        "internal/walk/walk.go": 1
+      },
       "G-16": {
         "cmd/cubit/push_test.go": 1,
         "internal/collect/collect_test.go": 1,
@@ -162,6 +179,9 @@
       },
       "G-25": {
         "cmd/cubit/textfile.go": 1
+      },
+      "G-32": {
+        "internal/scan/bench_test.go": 1
       },
       "G-42": {
         "cmd/cubit/signals.go": 1,
@@ -239,6 +259,13 @@
       "scripts/relhelper/main.go": 13
     }
   },
+  "regressions": [
+    {"from": null, "key": "G-13:internal/collect/collect.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1},
+    {"from": null, "key": "G-15:cmd/cubit/push.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1},
+    {"from": null, "key": "G-15:internal/walk/discover.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1},
+    {"from": null, "key": "G-15:internal/walk/walk.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1},
+    {"from": null, "key": "G-32:internal/scan/bench_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1}
+  ],
   "survivors_timed_out": [
     "cmd/cubit/cli.go:serveCmd:CONDITIONALS_NEGATION:ca6b720e4445caac3415f154e28f2e3fbd34a5b6d732b544e22ac368dc5125b6",
     "internal/config/check.go:checkContext:CONDITIONALS_NEGATION:d46f04380fffb5523984e7ee00cb7a4f64ed89ab72167642294dad0267d9654d",
