@@ -7,6 +7,8 @@
   },
   "judged": [
     "G-02",
+    "G-05",
+    "G-06",
     "G-07",
     "G-08",
     "G-11",
@@ -21,6 +23,7 @@
     "G-25",
     "G-26",
     "G-27",
+    "G-31",
     "G-32",
     "G-33",
     "G-34",
@@ -31,9 +34,11 @@
     "G-40",
     "G-42",
     "G-43",
-    "G-44"
+    "G-44",
+    "G-45",
+    "G-46"
   ],
-  "judged_laws": 26,
+  "judged_laws": 31,
   "ledger": {
     "functions": {
       "github.com/Hedronite/cubit/cmd/cubit.planCmd": 11.440600819299044,
@@ -86,6 +91,9 @@
       "github.com/Hedronite/cubit/scripts/relhelper.writeArchive": 11.259944278473364
     },
     "laws": {
+      "G-06": {
+        "internal/textfile/textfile.go": 3
+      },
       "G-08": {
         "cmd/cubit/push_test.go": 1,
         "internal/scan/bench_test.go": 2,
@@ -180,6 +188,10 @@
       "G-25": {
         "cmd/cubit/textfile.go": 1
       },
+      "G-31": {
+        "cmd/cubit/push_test.go": 1,
+        "internal/textfile/textfile_test.go": 1
+      },
       "G-32": {
         "internal/scan/bench_test.go": 1
       },
@@ -187,6 +199,12 @@
         "cmd/cubit/signals.go": 1,
         "internal/scan/scan.go": 1,
         "internal/serve/serve.go": 2
+      },
+      "G-46": {
+        "internal/config/check.go": 1,
+        "internal/contain/refuse.go": 2,
+        "internal/contain/resolve.go": 2,
+        "internal/textfile/textfile.go": 1
       }
     },
     "packages": {
@@ -260,11 +278,18 @@
     }
   },
   "regressions": [
+    {"from": null, "key": "G-06:internal/textfile/textfile.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.3.0 / Protocol 1.2.0", "to": 3},
     {"from": null, "key": "G-13:internal/collect/collect.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1},
     {"from": null, "key": "G-15:cmd/cubit/push.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1},
     {"from": null, "key": "G-15:internal/walk/discover.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1},
     {"from": null, "key": "G-15:internal/walk/walk.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1},
-    {"from": null, "key": "G-32:internal/scan/bench_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1}
+    {"from": null, "key": "G-31:cmd/cubit/push_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.3.0 / Protocol 1.2.0", "to": 1},
+    {"from": null, "key": "G-31:internal/textfile/textfile_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.3.0 / Protocol 1.2.0", "to": 1},
+    {"from": null, "key": "G-32:internal/scan/bench_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.2.1 (Protocol 1.1.0)", "to": 1},
+    {"from": null, "key": "G-46:internal/config/check.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.3.0 / Protocol 1.2.0", "to": 1},
+    {"from": null, "key": "G-46:internal/contain/refuse.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.3.0 / Protocol 1.2.0", "to": 2},
+    {"from": null, "key": "G-46:internal/contain/resolve.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.3.0 / Protocol 1.2.0", "to": 2},
+    {"from": null, "key": "G-46:internal/textfile/textfile.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "chore(go-tops): upgrade to gotops v0.3.0 / Protocol 1.2.0", "to": 1}
   ],
   "survivors_timed_out": [
     "cmd/cubit/cli.go:serveCmd:CONDITIONALS_NEGATION:ca6b720e4445caac3415f154e28f2e3fbd34a5b6d732b544e22ac368dc5125b6",
